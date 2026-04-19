@@ -1,5 +1,5 @@
 datasets/raw/
-dataset/filtered/
+datasets/filtered/
 outputs/
 __pycache__/
 *.pyc
