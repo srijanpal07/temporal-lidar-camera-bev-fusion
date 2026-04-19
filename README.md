@@ -1,6 +1,6 @@
-# CSCI 5527 Final Project — nuScenes Vehicle Analysis
+# CSCI 5527 Final Project — Estimating Vehicle Velocity from Temporal Multi-Camera BEV Representations
 
-Explores the nuScenes mini dataset to filter and visualize moving vehicles using LiDAR, camera, and annotation data.
+Investigates object-level vehicle velocity estimation using temporal Bird's-Eye View (BEV) representations derived from multi-camera images in the nuScenes dataset. Consecutive frames are converted into BEV feature maps, and a lightweight temporal neural network is trained to regress vehicle velocity using nuScenes ground-truth annotations.
 
 ---
 
@@ -15,9 +15,7 @@ csci5527_final_project/
 │   │   ├── sweeps/                 # Non-keyframe sensor data
 │   │   └── v1.0-mini/             # JSON metadata (scenes, annotations, etc.)
 │   └── filtered/
-│       └── nuscenes_filtered_v3/  # Pre-filtered event data for review
-│           ├── candidate_events.csv
-│           └── review/            # Per-event contact sheets and metadata
+│       └── nuscenes_filtered/  # not decided on the file structure 
 ├── outputs/                        # Script outputs go here
 ├── scripts/
 │   ├── check_dataset.py           # Sanity-check the dataset
@@ -35,15 +33,15 @@ csci5527_final_project/
 ### 1. Clone the repo
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/Jackbaude/csci5527_final_project.git
 cd csci5527_final_project
 ```
 
 ### 2. Create and activate a conda environment
 
 ```bash
-conda create -n nuscenes python=3.10 -y
-conda activate nuscenes
+conda create -n csci5527 python=3.10 -y
+conda activate csci5527
 ```
 
 ### 3. Run the setup script
@@ -111,9 +109,6 @@ The mini split contains **10 scenes**, each recorded at **2 Hz for ~20 seconds**
 | Keyframes per scene | ~40 |
 | Total keyframes | ~400 |
 | Cameras per frame | 6 (full 360° coverage) |
-| Camera resolution | 1600 × 900 px |
-| LiDAR points per frame | ~30 000 |
-| Total 3D bounding box annotations | ~40 000 |
 
 ---
 
