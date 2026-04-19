@@ -4,8 +4,8 @@ Logs LiDAR point clouds, all 6 camera images, 3D bounding boxes, and
 velocity arrows for each sample frame in the scene.
 
 Usage:
-    # Annotate ALL vehicles (360°, LiDAR-space):
-    python visualize.py --mode all
+    # Annotate ALL vehicles (default, 360°, LiDAR-space):
+    python visualize.py
 
     # Annotate only front-visible vehicles (CAM_FRONT / FRONT_LEFT / FRONT_RIGHT):
     python visualize.py --mode front
@@ -14,15 +14,24 @@ Usage:
     python visualize.py --mode closest_front
 
     # Visualize a specific scene by name:
-    python visualize.py --mode all --scene scene-0061
+    python visualize.py --scene scene-0061
+
+    # Annotate a single vehicle by its instance token (full or suffix):
+    python visualize.py --instance a3f2c1
+    python visualize.py --mode front --instance a3f2c1
 
 Arguments:
-    --mode  'all'           : draw 3D boxes + velocity for every vehicle in the scene
-            'front'         : draw 3D boxes + velocity only for front-camera-visible vehicles
-            'closest_front' : draw 3D boxes + velocity for the nearest moving vehicle
-                              visible in a front camera (speed > 0.5 m/s); useful for
-                              tracking the lead vehicle in a follow scenario
-    --scene  Scene name to visualize (e.g. 'scene-0061'). Defaults to scene index 7.
+    --mode      'all' (default) : draw 3D boxes + velocity for every vehicle in the scene
+                'front'         : draw 3D boxes + velocity only for front-camera-visible vehicles
+                'closest_front' : draw 3D boxes + velocity for the nearest moving vehicle
+                                  visible in a front camera (speed > 0.5 m/s)
+    --scene     Scene name to visualize (e.g. 'scene-0061'). Defaults to scene index 7.
+    --instance  Instance token (or suffix) of a specific vehicle to annotate.
+                Get the token from filter_dataset.py output. Applied on top of --mode.
+                Recommend using --mode all with --instance so the vehicle is tracked
+                across all frames regardless of camera visibility. Using --mode front
+                with --instance may cause the vehicle to disappear in frames where it
+                is not visible in a front camera.
 
 Velocity:
     nuScenes provides per-annotation velocity (m/s) estimated from consecutive
@@ -156,9 +165,9 @@ def main():
     parser.add_argument(
         '--mode',
         choices=['all', 'front', 'closest_front'],
-        required=True,
+        default='all',
         help=(
-            "'all'           — annotate every vehicle in the scene (360°); "
+            "'all' (default) — annotate every vehicle in the scene (360°); "
             "'front'         — annotate only front-camera-visible vehicles; "
             "'closest_front' — annotate only the nearest moving vehicle in front of ego"
         ),
@@ -167,6 +176,17 @@ def main():
         '--scene',
         default=None,
         help="Scene name to visualize (e.g. 'scene-0061'). Defaults to scene index 7.",
+    )
+    parser.add_argument(
+        '--instance',
+        default=None,
+        help=(
+            "Instance token of a specific vehicle to annotate (e.g. from filter_dataset.py output). "
+            "Can be a full token or a suffix match (last N chars). "
+            "Applied on top of --mode. Recommended: use --mode all (default) so the vehicle "
+            "is tracked across all frames. Using --mode front may cause it to disappear "
+            "in frames where it is not front-visible."
+        ),
     )
     args = parser.parse_args()
 
@@ -209,6 +229,12 @@ def main():
         # --- 3D bounding boxes + velocity arrows ---
         _, boxes, _ = nusc.get_sample_data(lidar_token)
         selected = filter_boxes(boxes, args.mode, nusc=nusc, sample=sample, lidar_data=lidar_data)
+
+        if args.instance:
+            selected = [
+                b for b in selected
+                if nusc.get('sample_annotation', b.token)['instance_token'].endswith(args.instance)
+            ]
 
         box_centers, box_sizes, box_quats, box_labels = [], [], [], []
         arrow_origins, arrow_vectors = [], []
