@@ -1,0 +1,5 @@
+nuscenes-devkit==1.1.11
+numpy==1.21.5
+Pillow==11.3.0
+pyquaternion==0.9.9
+rerun-sdk==0.22.1

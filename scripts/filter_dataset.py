@@ -1,0 +1,153 @@
+"""
+Filters the nuScenes mini dataset to find vehicle.car instances that are
+persistently visible in front cameras across every frame of a scene and
+are moving above a minimum speed threshold.
+
+Usage:
+    python filter_dataset.py
+
+    Output is printed to stdout as a table:
+        Scene | Instance Token | Avg Speed (m/s) | Frames
+
+Arguments:
+    None — runs across all scenes in the dataset automatically.
+
+Filtering criteria:
+    1. Visible in at least one of CAM_FRONT, CAM_FRONT_LEFT, CAM_FRONT_RIGHT
+       in EVERY frame of the scene (BoxVisibility.ANY).
+    2. Average speed across frames > MIN_SPEED (0.5 m/s) — excludes parked
+       or stationary vehicles.
+
+Output fields per qualifying instance:
+    instance_token  : persistent ID constant across all frames for that object
+    avg_speed_mps   : mean horizontal speed (m/s), NaN boundary frames excluded
+    num_frames      : number of frames the instance appears in
+    ann_tokens      : per-frame annotation tokens for further lookups
+
+Requirements: nuScenes devkit  (pip install nuscenes-devkit)
+Dataset must be present at:
+    /home/beast/Documents/CSCI 5527/Project/datasets  (version v1.0-mini)
+"""
+
+import os
+import numpy as np
+from nuscenes.nuscenes import NuScenes
+from nuscenes.utils.geometry_utils import BoxVisibility, box_in_image
+
+DATAROOT = os.path.join(os.path.dirname(os.path.dirname(__file__)), "datasets", "raw")
+
+nusc = NuScenes(version='v1.0-mini',
+                dataroot=DATAROOT,
+                verbose=False)
+
+FRONT_CAMERAS = ['CAM_FRONT', 'CAM_FRONT_LEFT', 'CAM_FRONT_RIGHT']
+MIN_SPEED     = 0.5  # m/s — below this is considered stationary
+
+def get_front_visible_car_tokens(nusc, sample):
+    """Return set of ann_tokens for vehicle.car visible in any front camera."""
+    visible_tokens = set()
+    for cam in FRONT_CAMERAS:
+        cam_token = sample['data'][cam]
+        cam_data  = nusc.get('sample_data', cam_token)
+        cam_calib = nusc.get('calibrated_sensor', cam_data['calibrated_sensor_token'])
+        intrinsic = np.array(cam_calib['camera_intrinsic'])
+        imsize    = (cam_data['width'], cam_data['height'])
+        _, boxes_in_cam, _ = nusc.get_sample_data(cam_token)
+        for box in boxes_in_cam:
+            if box.name == 'vehicle.car':
+                if box_in_image(box, intrinsic, imsize, vis_level=BoxVisibility.ANY):
+                    visible_tokens.add(box.token)
+    return visible_tokens
+
+
+def find_persistent_front_vehicles(nusc, scene):
+    """
+    Find vehicle.car instances that are:
+    1. Visible in front cameras in EVERY frame of the scene
+    2. Moving (average speed > MIN_SPEED)
+    
+    Returns list of (instance_token, frame_data) for qualifying vehicles.
+    """
+    # Collect all samples in scene
+    samples = []
+    sample_token = scene['first_sample_token']
+    while sample_token:
+        samples.append(nusc.get('sample', sample_token))
+        sample_token = samples[-1]['next']
+
+    # For each frame, get front-visible vehicle.car annotation tokens
+    # Map: frame_idx → set of ann_tokens visible
+    per_frame_visible = []
+    for sample in samples:
+        visible = get_front_visible_car_tokens(nusc, sample)
+        per_frame_visible.append(visible)
+
+    # Find instance tokens present in ALL frames
+    # First, map ann_token → instance_token
+    def ann_to_instance(ann_token):
+        return nusc.get('sample_annotation', ann_token)['instance_token']
+
+    # Per frame: instance_tokens visible
+    per_frame_instances = [
+        {ann_to_instance(t) for t in frame_tokens}
+        for frame_tokens in per_frame_visible
+    ]
+
+    # Intersection across all frames = instances visible in every frame
+    persistent_instances = per_frame_instances[0]
+    for frame_instances in per_frame_instances[1:]:
+        persistent_instances &= frame_instances
+
+    if not persistent_instances:
+        return []
+
+    # Now filter by: must be moving
+    results = []
+    for inst_token in persistent_instances:
+        # Collect all annotations for this instance in this scene
+        ann_tokens_in_scene = []
+        for frame_tokens in per_frame_visible:
+            for ann_token in frame_tokens:
+                ann = nusc.get('sample_annotation', ann_token)
+                if ann['instance_token'] == inst_token:
+                    ann_tokens_in_scene.append(ann_token)
+                    break
+
+        # Compute average speed across frames (skip NaN boundary frames)
+        speeds = []
+        for ann_token in ann_tokens_in_scene:
+            vel = nusc.box_velocity(ann_token)
+            speed = np.sqrt(vel[0]**2 + vel[1]**2)
+            if not np.isnan(speed):
+                speeds.append(speed)
+
+        if not speeds:
+            continue
+
+        avg_speed = np.mean(speeds)
+        if avg_speed < MIN_SPEED:
+            continue  # skip stationary/parked vehicles
+
+        results.append({
+            'instance_token': inst_token,
+            'avg_speed_mps':  round(avg_speed, 3),
+            'num_frames':     len(ann_tokens_in_scene),
+            'ann_tokens':     ann_tokens_in_scene
+        })
+
+    return results
+
+
+# --- Run across all scenes ---
+print(f"{'Scene':<20} {'Instance Token':<35} {'Avg Speed':>10} {'Frames':>8}")
+print("-" * 80)
+
+qualifying = []
+for scene in nusc.scene:
+    results = find_persistent_front_vehicles(nusc, scene)
+    for r in results:
+        print(f"{scene['name']:<20} {r['instance_token']:<35} "
+              f"{r['avg_speed_mps']:>9.2f}  {r['num_frames']:>6}")
+        qualifying.append({'scene': scene['name'], **r})
+
+print(f"\nTotal qualifying instances: {len(qualifying)}")

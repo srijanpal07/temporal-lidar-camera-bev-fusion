@@ -1,0 +1,6 @@
+datasets/raw/
+dataset/filtered/
+outputs/
+__pycache__/
+*.pyc
+.env
