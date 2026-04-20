@@ -13,7 +13,8 @@ CKPT_PATH = 'checkpoints/best_model.pt'
 
 # Load checkpoint
 ckpt   = torch.load(CKPT_PATH, map_location='cpu')
-T      = ckpt['T']
+T          = ckpt['T']
+VAL_LAST_N = ckpt['val_last_n']
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 model      = TemporalVelocityPredictor(T=T).to(device)
@@ -23,9 +24,8 @@ model.eval()
 label_mean = ckpt['label_mean']
 label_std  = ckpt['label_std']
 
-# Run on full dataset (or specify val_scenes)
 dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T, split='val',
-                              val_scenes=['scene-1094'])
+                             val_last_n=VAL_LAST_N)
 loader  = DataLoader(dataset, batch_size=1, shuffle=False)
 
 results = []

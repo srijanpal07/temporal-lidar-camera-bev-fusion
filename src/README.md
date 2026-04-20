@@ -25,7 +25,7 @@ PyTorch `Dataset` that reads `metadata.json` and builds a list of **sliding wind
 ### Constructor
 
 ```python
-BEVVelocityDataset(meta_path, data_dir, T=3, split='train', val_scenes=None)
+BEVVelocityDataset(meta_path, data_dir, T=3, split='train', val_last_n=10)
 ```
 
 | Argument | Description |
@@ -34,7 +34,9 @@ BEVVelocityDataset(meta_path, data_dir, T=3, split='train', val_scenes=None)
 | `data_dir` | Root of `bev_data/` (parent of `full_bevs/`, `crops/`, `labels/`) |
 | `T` | Temporal window length — number of consecutive frames per sample |
 | `split` | `'train'` or `'val'` |
-| `val_scenes` | List of scene names held out for validation, e.g. `['scene-1094']` |
+| `val_last_n` | Number of frames at the end of each scene reserved for validation (default: 10) |
+
+The split is **temporal within each scene**: the last `val_last_n` frames of every scene form the val set; everything before that is train. A gap of T−1 frames at the boundary is left out of both splits to prevent leakage between train and val windows.
 
 ### `__getitem__` return values
 

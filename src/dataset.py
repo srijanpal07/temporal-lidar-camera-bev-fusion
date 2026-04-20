@@ -11,20 +11,16 @@ class BEVVelocityDataset(Dataset):
       crop_stack — (T*3, 64, 64)   stacked vehicle-centred crop frames
       box_params — (T, 7)          [x, y, z, l, w, h, yaw] per frame
       label      — (2,)            [vx, vy] ground-truth velocity at the last frame
+
+    Split is temporal within each scene: the last val_last_n frames of every scene form the
+    val set; everything before that is train. A T-1 frame gap at the boundary prevents leakage.
     """
 
-    def __init__(self, meta_path, data_dir, T=3, split='train', val_scenes=None):
+    def __init__(self, meta_path, data_dir, T=3, split='train', val_last_n=10):
         with open(meta_path) as f:
             all_meta = json.load(f)
 
         all_meta = [m for m in all_meta if m['is_valid']]
-
-        if val_scenes is None:
-            val_scenes = []
-        if split == 'train':
-            all_meta = [m for m in all_meta if m['scene'] not in val_scenes]
-        else:
-            all_meta = [m for m in all_meta if m['scene'] in val_scenes]
 
         self.data_dir = data_dir
         self.T        = T
@@ -38,13 +34,22 @@ class BEVVelocityDataset(Dataset):
 
         self.samples = []
         for key, frames in groups.items():
+            max_frame  = frames[-1]['frame']
+            split_frame = max_frame - val_last_n + 1  # first frame of the val region
+
             for i in range(len(frames) - T + 1):
                 window = frames[i:i + T]
                 consecutive = all(
                     window[j+1]['frame'] == window[j]['frame'] + 1
                     for j in range(T - 1)
                 )
-                if consecutive:
+                if not consecutive:
+                    continue
+                # Train: window ends before the val region (gap of T-1 prevents leakage)
+                # Val:   window starts at or after the val region
+                if split == 'train' and window[-1]['frame'] < split_frame:
+                    self.samples.append(window)
+                elif split == 'val' and window[0]['frame'] >= split_frame:
                     self.samples.append(window)
 
     def __len__(self):

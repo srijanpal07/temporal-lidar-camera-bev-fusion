@@ -14,7 +14,7 @@ T          = 3
 BATCH_SIZE = 20
 EPOCHS     = 50
 LR         = 1e-4
-VAL_SCENES = ['scene-1094']   # hold out one scene for validation
+VAL_LAST_N = 10   # last N frames of every scene held out for validation
 
 os.makedirs(CKPT_DIR, exist_ok=True)
 
@@ -23,14 +23,14 @@ print(f"  T          = {T}")
 print(f"  BATCH_SIZE = {BATCH_SIZE}")
 print(f"  EPOCHS     = {EPOCHS}")
 print(f"  LR         = {LR}")
-print(f"  VAL_SCENES = {VAL_SCENES}")
+print(f"  VAL_LAST_N = {VAL_LAST_N}")
 print(f"  CKPT_DIR   = {CKPT_DIR}")
 
 # --- Data ---
-train_dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T, 
-                                    split='train', val_scenes=VAL_SCENES)
-val_dataset   = BEVVelocityDataset(META_PATH, DATA_DIR, T=T, 
-                                    split='val',   val_scenes=VAL_SCENES)
+train_dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
+                                    split='train', val_last_n=VAL_LAST_N)
+val_dataset   = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
+                                    split='val',   val_last_n=VAL_LAST_N)
 
 train_loader  = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
 val_loader    = DataLoader(val_dataset,   batch_size=BATCH_SIZE, shuffle=False)
@@ -94,6 +94,7 @@ for epoch in range(EPOCHS):
             'optim_state': optim.state_dict(),
             'val_loss':   val_loss,
             'T':          T,
+            'val_last_n': VAL_LAST_N,
             'label_mean': label_mean.cpu(),
             'label_std':  label_std.cpu(),
         }, os.path.join(CKPT_DIR, 'best_model.pt'))

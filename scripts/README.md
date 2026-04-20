@@ -202,7 +202,7 @@ python scripts/train.py
 | `BATCH_SIZE` | `20` | Training batch size |
 | `EPOCHS` | `50` | Total training epochs |
 | `LR` | `1e-4` | Adam learning rate |
-| `VAL_SCENES` | `['scene-1094']` | Scene(s) held out for validation |
+| `VAL_LAST_N` | `10` | Last N frames of every scene held out for validation |
 
 **Checkpoint contents (`checkpoints/best_model.pt`):**
 
