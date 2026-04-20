@@ -41,7 +41,9 @@ nusc = NuScenes(version='v1.0-mini',
                 verbose=False)
 
 FRONT_CAMERAS = ['CAM_FRONT', 'CAM_FRONT_LEFT', 'CAM_FRONT_RIGHT']
-MIN_SPEED     = 0.5  # m/s — below this is considered stationary
+MIN_SPEED     = 0.5   # m/s — below this is considered stationary
+MIN_FRAMES    = 40    # instance must appear in at least this many frames
+MAX_DIST      = 50.0  # metres — instance must be within this range in every frame
 
 def get_front_visible_car_tokens(nusc, sample):
     """Return set of ann_tokens for vehicle.car visible in any front camera."""
@@ -113,6 +115,21 @@ def find_persistent_front_vehicles(nusc, scene):
                     ann_tokens_in_scene.append(ann_token)
                     break
 
+        # Filter: must be within MAX_DIST in every frame
+        too_far = False
+        for ann_token in ann_tokens_in_scene:
+            ann = nusc.get('sample_annotation', ann_token)
+            sample = nusc.get('sample', ann['sample_token'])
+            lidar_data = nusc.get('sample_data', sample['data']['LIDAR_TOP'])
+            ego_pose = nusc.get('ego_pose', lidar_data['ego_pose_token'])
+            box_xy = np.array(ann['translation'][:2])
+            ego_xy = np.array(ego_pose['translation'][:2])
+            if np.linalg.norm(box_xy - ego_xy) > MAX_DIST:
+                too_far = True
+                break
+        if too_far:
+            continue
+
         # Compute average speed across frames (skip NaN boundary frames)
         speeds = []
         for ann_token in ann_tokens_in_scene:
@@ -128,6 +145,9 @@ def find_persistent_front_vehicles(nusc, scene):
         if avg_speed < MIN_SPEED:
             continue  # skip stationary/parked vehicles
 
+        if len(ann_tokens_in_scene) < MIN_FRAMES:
+            continue  # skip instances not present in enough frames
+
         results.append({
             'instance_token': inst_token,
             'avg_speed_mps':  round(avg_speed, 3),
@@ -139,15 +159,16 @@ def find_persistent_front_vehicles(nusc, scene):
 
 
 # --- Run across all scenes ---
-print(f"{'Scene':<20} {'Instance Token':<35} {'Avg Speed':>10} {'Frames':>8}")
-print("-" * 80)
+print(f"{'Scene':<15} {'--instance':<12} {'Avg Speed (m/s)':>16} {'Frames':>8}")
+print("-" * 55)
 
 qualifying = []
 for scene in nusc.scene:
     results = find_persistent_front_vehicles(nusc, scene)
     for r in results:
-        print(f"{scene['name']:<20} {r['instance_token']:<35} "
-              f"{r['avg_speed_mps']:>9.2f}  {r['num_frames']:>6}")
+        short_id = r['instance_token'][-4:]
+        print(f"{scene['name']:<15} {short_id:<12} "
+              f"{r['avg_speed_mps']:>16.2f}  {r['num_frames']:>6}")
         qualifying.append({'scene': scene['name'], **r})
 
 print(f"\nTotal qualifying instances: {len(qualifying)}")

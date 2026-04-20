@@ -20,18 +20,29 @@ Usage:
     python visualize.py --instance a3f2c1
     python visualize.py --mode front --instance a3f2c1
 
+    # Isolate a single vehicle — only that box + ego marker + cropped LiDAR:
+    python visualize.py --instance-only a3f2c1
+    python visualize.py --instance-only a3f2c1 --scene scene-0061
+
 Arguments:
-    --mode      'all' (default) : draw 3D boxes + velocity for every vehicle in the scene
-                'front'         : draw 3D boxes + velocity only for front-camera-visible vehicles
-                'closest_front' : draw 3D boxes + velocity for the nearest moving vehicle
-                                  visible in a front camera (speed > 0.5 m/s)
-    --scene     Scene name to visualize (e.g. 'scene-0061'). Defaults to scene index 7.
-    --instance  Instance token (or suffix) of a specific vehicle to annotate.
-                Get the token from filter_dataset.py output. Applied on top of --mode.
-                Recommend using --mode all with --instance so the vehicle is tracked
-                across all frames regardless of camera visibility. Using --mode front
-                with --instance may cause the vehicle to disappear in frames where it
-                is not visible in a front camera.
+    --mode          'all' (default) : draw 3D boxes + velocity for every vehicle in the scene
+                    'front'         : draw 3D boxes + velocity only for front-camera-visible vehicles
+                    'closest_front' : draw 3D boxes + velocity for the nearest moving vehicle
+                                      visible in a front camera (speed > 0.5 m/s)
+    --scene         Scene name to visualize (e.g. 'scene-0061'). Defaults to scene index 7.
+    --instance      Instance token (or suffix) of a specific vehicle to annotate.
+                    Get the token from filter_dataset.py output. Applied on top of --mode.
+                    Recommend using --mode all with --instance so the vehicle is tracked
+                    across all frames regardless of camera visibility. Using --mode front
+                    with --instance may cause the vehicle to disappear in frames where it
+                    is not visible in a front camera.
+    --instance-only Instance token (or suffix) to highlight a single vehicle. All 6
+                    camera feeds and the full LiDAR scene are kept. LiDAR points inside
+                    the vehicle's 3D bounding box are shown in bright orange (larger);
+                    background points are shown in dim grey (smaller). Ego vehicle marker
+                    is logged at the LiDAR origin. Uses geometric box masking —
+                    nuScenes mini does not include point-level instance labels.
+                    Overrides --mode and --instance.
 
 Velocity:
     nuScenes provides per-annotation velocity (m/s) estimated from consecutive
@@ -188,6 +199,18 @@ def main():
             "in frames where it is not front-visible."
         ),
     )
+    parser.add_argument(
+        '--instance-only',
+        default=None,
+        metavar='INSTANCE',
+        help=(
+            "Instance token (or suffix) of a single vehicle to isolate. "
+            "Shows only that vehicle's box + the ego vehicle marker. "
+            "LiDAR points are cropped to a 20 m radius around the vehicle. "
+            "Camera feeds and all other vehicles are hidden. "
+            "Overrides --mode and --instance."
+        ),
+    )
     args = parser.parse_args()
 
     nusc = NuScenes(
@@ -218,7 +241,7 @@ def main():
         lidar_token = sample['data']['LIDAR_TOP']
         lidar_data  = nusc.get('sample_data', lidar_token)
         pc = LidarPointCloud.from_file(nusc.dataroot + '/' + lidar_data['filename'])
-        rr.log("lidar", rr.Points3D(pc.points[:3].T))
+        pts = pc.points[:3].T  # (N, 3)
 
         # --- All 6 cameras ---
         for cam in ALL_CAMERAS:
@@ -228,13 +251,54 @@ def main():
 
         # --- 3D bounding boxes + velocity arrows ---
         _, boxes, _ = nusc.get_sample_data(lidar_token)
-        selected = filter_boxes(boxes, args.mode, nusc=nusc, sample=sample, lidar_data=lidar_data)
 
-        if args.instance:
+        if args.instance_only:
             selected = [
-                b for b in selected
-                if nusc.get('sample_annotation', b.token)['instance_token'].endswith(args.instance)
+                b for b in boxes
+                if nusc.get('sample_annotation', b.token)['instance_token'].endswith(args.instance_only)
             ]
+
+            # Build vehicle-point mask using the oriented 3D bounding box
+            vehicle_mask = np.zeros(len(pts), dtype=bool)
+            if selected:
+                box = selected[0]
+                pts_local = pts - box.center
+                pts_local = (box.orientation.inverse.rotation_matrix @ pts_local.T).T
+                w, l, h = box.wlh
+                vehicle_mask = (
+                    (np.abs(pts_local[:, 0]) <= l / 2) &
+                    (np.abs(pts_local[:, 1]) <= w / 2) &
+                    (np.abs(pts_local[:, 2]) <= h / 2)
+                )
+
+            # Vehicle points — bright orange, larger
+            if vehicle_mask.any():
+                rr.log("lidar/vehicle", rr.Points3D(
+                    pts[vehicle_mask],
+                    colors=[[255, 140, 0]] * int(vehicle_mask.sum()),
+                    radii=0.08,
+                ))
+            # Background points — dim grey, smaller
+            rr.log("lidar/background", rr.Points3D(
+                pts[~vehicle_mask],
+                colors=[[80, 80, 80]] * int((~vehicle_mask).sum()),
+                radii=0.02,
+            ))
+
+            # Ego vehicle — fixed box at LiDAR origin (approx car size)
+            rr.log("ego", rr.Boxes3D(
+                centers=[[0.0, 0.0, 0.0]],
+                sizes=[[2.0, 4.5, 1.5]],
+                labels=["ego"],
+            ))
+        else:
+            selected = filter_boxes(boxes, args.mode, nusc=nusc, sample=sample, lidar_data=lidar_data)
+            if args.instance:
+                selected = [
+                    b for b in selected
+                    if nusc.get('sample_annotation', b.token)['instance_token'].endswith(args.instance)
+                ]
+            rr.log("lidar", rr.Points3D(pts))
 
         box_centers, box_sizes, box_quats, box_labels = [], [], [], []
         arrow_origins, arrow_vectors = [], []

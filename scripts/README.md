@@ -1,0 +1,236 @@
+# Scripts
+
+All scripts are run from the **project root directory**, not from inside `scripts/`.
+
+```
+scripts/
+├── check_dataset.py   # Verify raw nuScenes dataset
+├── filter_dataset.py  # Find qualifying vehicle instances
+├── visualize.py       # Rerun 3D visualizer
+├── save_bev.py        # Generate BEV training data
+└── check_bev.py       # Verify save_bev.py output
+```
+
+---
+
+## Recommended workflow
+
+```
+1. check_dataset.py   → confirm raw dataset is loaded correctly
+2. filter_dataset.py  → find instance tokens of qualifying vehicles
+3. visualize.py       → inspect a scene or specific vehicle interactively
+4. save_bev.py        → generate BEV data for a chosen instance token
+5. check_bev.py       → verify the saved data is correct
+```
+
+---
+
+## `check_dataset.py` — Raw dataset sanity check
+
+Verifies the nuScenes dataset loads correctly. Prints the total scene count and shows category, 3D translation, velocity, and annotation links for the first 5 annotations in the first sample. No arguments needed.
+
+```bash
+python scripts/check_dataset.py
+```
+
+**Expected output:**
+```
+Scenes: 10
+category: vehicle.car
+translation: [x, y, z]
+velocity_xyz: [vx, vy, vz]
+prev: <token>  next: <token>
+---
+```
+
+---
+
+## `filter_dataset.py` — Find qualifying vehicle instances
+
+Scans all 10 scenes for `vehicle.car` instances that satisfy **all** of the following:
+
+1. Visible in at least one front camera (`CAM_FRONT`, `CAM_FRONT_LEFT`, `CAM_FRONT_RIGHT`) in **every** frame of the scene
+2. Present in **at least 40 frames** (scenes with fewer frames are excluded)
+3. Within **50 m** of the ego vehicle in every frame (stays inside BEV range)
+4. Moving at average speed > **0.5 m/s** (excludes parked vehicles)
+
+The `--instance` column prints the **last 4 characters** of the instance token — this short suffix can be passed directly to `--instance` in `visualize.py` and `save_bev.py` (both scripts match by suffix).
+
+```bash
+python scripts/filter_dataset.py
+```
+
+**Expected output:**
+```
+Scene           --instance    Avg Speed (m/s)   Frames
+-------------------------------------------------------
+scene-0553      1349                   5.34          41
+scene-0553      278b                   5.25          41
+scene-1077      5bf4                  17.02          41
+scene-1077      ae3e                  12.97          41
+scene-1094      4603                   7.58          40
+
+Total qualifying instances: 5
+
+Example usage:
+  python scripts/visualize.py --instance 1349
+  python scripts/save_bev.py  --instance 1349
+```
+
+---
+
+## `visualize.py` — Rerun 3D visualizer
+
+Visualizes a nuScenes scene in [Rerun](https://rerun.io) with LiDAR point clouds, all 6 camera feeds, 3D bounding boxes, and velocity arrows. The Rerun viewer launches automatically.
+
+### Arguments
+
+| Argument | Default | Description |
+|---|---|---|
+| `--mode` | `all` | Annotation mode (see below) |
+| `--scene` | scene index 7 | Scene name, e.g. `scene-0061` |
+| `--instance` | — | Instance token or suffix — annotate only this vehicle (applied on top of `--mode`) |
+| `--instance-only` | — | Instance token or suffix — isolate a single vehicle (overrides `--mode` and `--instance`) |
+
+### `--mode` options
+
+| Mode | Description |
+|---|---|
+| `all` (default) | Draw 3D boxes + velocity for every vehicle (360°) |
+| `front` | Draw 3D boxes + velocity only for front-camera-visible vehicles |
+| `closest_front` | Draw 3D box + velocity for the nearest moving vehicle in front of ego (speed > 0.9 m/s) |
+
+### Examples
+
+```bash
+# Default — all vehicles, default scene
+python scripts/visualize.py
+
+# Specific scene, all vehicles
+python scripts/visualize.py --scene scene-0061
+
+# Front-visible vehicles only
+python scripts/visualize.py --mode front --scene scene-0061
+
+# Closest moving vehicle ahead of ego
+python scripts/visualize.py --mode closest_front --scene scene-0061
+
+# Annotate one specific vehicle (token from filter_dataset.py)
+python scripts/visualize.py --instance a3f2c1
+
+# Isolate one vehicle — its points highlighted in orange, background in grey
+python scripts/visualize.py --instance-only a3f2c1 --scene scene-0061
+```
+
+### Notes on `--instance` vs `--instance-only`
+
+- **`--instance`** — filters the annotations down to one vehicle but keeps all LiDAR points, all cameras, and all other scene elements. Applied on top of `--mode`, so use `--mode all` (default) to ensure the vehicle is tracked across all frames regardless of camera visibility.
+- **`--instance-only`** — highlights the target vehicle's LiDAR points in bright orange, background points in dim grey. All 6 camera feeds are kept. The ego vehicle appears as a labelled box at the LiDAR origin. Only the target vehicle's bounding box is drawn.
+
+> Using `--mode front` with `--instance` may cause the vehicle to disappear in frames where it is not front-visible. Prefer `--mode all` when tracking a specific instance.
+
+---
+
+## `save_bev.py` — Generate BEV training data
+
+For a specified vehicle instance, iterates over all frames in its scene and saves:
+- **`datasets/bev_data/full_bevs/`** — full BEV array `(3, 500, 500)` float32
+- **`datasets/bev_data/crops/`** — vehicle crop `(3, 64, 64)` float32
+- **`datasets/bev_data/labels/`** — velocity label `(2,)` float32 → `[vx, vy]`
+- **`datasets/bev_data/metadata.json`** — per-frame metadata list
+
+Arrays are only saved for valid frames (`is_valid=True`). Running the script for multiple instances accumulates all data in the same output directory — duplicate entries are automatically skipped.
+
+See [datasets/README.md](../datasets/README.md) for full details on the output format.
+
+### Arguments
+
+| Argument | Default | Description |
+|---|---|---|
+| `--instance` | **(required)** | Instance token or suffix from `filter_dataset.py` output |
+| `--scene` | auto-detected | Scene name (e.g. `scene-0061`). Auto-detected from the instance if omitted |
+| `--output` | `datasets/bev_data` | Root output directory |
+
+### Examples
+
+```bash
+# Save BEV data for one instance (scene auto-detected)
+python scripts/save_bev.py --instance a3f2c1
+
+# Explicit scene
+python scripts/save_bev.py --instance a3f2c1 --scene scene-0061
+
+# Custom output directory
+python scripts/save_bev.py --instance a3f2c1 --output datasets/bev_data
+```
+
+### BEV format details
+
+| Item | Shape | Description |
+|---|---|---|
+| Full BEV | `(3, 500, 500)` | Channel 0: log density, Channel 1: mean height, Channel 2: max height |
+| Crop | `(3, 64, 64)` | Fixed 10 m × 10 m metric window around vehicle, resized via bilinear interpolation |
+| Label | `(2,)` | `[vx, vy]` in LiDAR frame (m/s) — regression target |
+
+**BEV range:** ±50 m, **resolution:** 0.2 m/px.
+**Crop window:** always 10 m × 10 m in real-world metres before resizing — consistent regardless of vehicle distance.
+
+### Warnings
+
+- If the instance is visible in fewer than 39 of the ~40 frames, a warning is printed. The script still runs and saves what it can.
+- Frames with NaN velocity or vehicle outside BEV range are marked `is_valid=False` in metadata and have no `.npy` files saved.
+
+---
+
+## `check_bev.py` — Verify BEV output
+
+Sanity-checks every entry in `metadata.json` against the saved `.npy` files. Run this after `save_bev.py` to confirm everything saved correctly.
+
+### What it checks
+
+- All `.npy` files exist for valid frames (and do **not** exist for invalid frames)
+- Array shapes: `(3, 500, 500)`, `(3, 64, 64)`, `(2,)`
+- All arrays are `float32`
+- BEV arrays contain no non-finite values
+- Density channel (channel 0) has no negative values
+- Label `[vx, vy]` matches `velocity_gt` in metadata
+- No NaN labels on valid frames
+- No duplicate `fname` entries in metadata
+- `center_bev_px` is within BEV bounds
+
+Prints a pass/fail summary, stats (speed and distance ranges), and a sample frame inspection.
+
+### Arguments
+
+| Argument | Default | Description |
+|---|---|---|
+| `--data` | `datasets/bev_data` | Root bev_data directory to verify |
+
+```bash
+# Default
+python scripts/check_bev.py
+
+# Custom directory
+python scripts/check_bev.py --data datasets/bev_data
+```
+
+**Expected output (all passing):**
+```
+Loaded metadata.json — N entries
+
+Valid frames checked : N
+Invalid frames skipped (no arrays expected) : N
+Issues found : 0
+
+All checks passed.
+
+--- Stats (valid frames) ---
+  speed_gt  : min=X.XX  max=X.XX  mean=X.XX m/s
+  dist      : min=X.X   max=X.X   mean=X.X m
+
+--- Sample frame: scene-XXXX_frame000 ---
+  full_bev  shape=(3, 500, 500)  min=X.XXX  max=X.XXX
+  crop      shape=(3, 64, 64)   min=X.XXX  max=X.XXX
+  label     [vx  vy]
+  speed_gt  X.XX m/s  dist=X.X m
+```

@@ -1,5 +1,6 @@
 datasets/raw/
 datasets/filtered/
+datasets/bev_data/
 outputs/
 __pycache__/
 *.pyc
