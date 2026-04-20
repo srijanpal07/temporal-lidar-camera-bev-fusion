@@ -1,0 +1,86 @@
+# src/
+
+Python package containing the dataset class and model definition used by `scripts/train.py` and `scripts/infer.py`.
+
+```
+src/
+├── __init__.py
+├── dataset.py   # BEVVelocityDataset — temporal sliding-window PyTorch dataset
+├── model.py     # TemporalVelocityPredictor — BEV encoder + GRU velocity predictor
+└── utils.py     # Shared helper utilities
+```
+
+All scripts import from this package. Run all scripts from the **project root** so that `src` resolves correctly:
+
+```bash
+python scripts/train.py   # not: cd scripts && python train.py
+```
+
+---
+
+## `dataset.py` — `BEVVelocityDataset`
+
+PyTorch `Dataset` that reads `metadata.json` and builds a list of **sliding windows** of `T` consecutive frames for each `(scene, instance)` pair. Only frames where `is_valid=True` are used. Windows with non-consecutive frame indices are discarded.
+
+### Constructor
+
+```python
+BEVVelocityDataset(meta_path, data_dir, T=3, split='train', val_scenes=None)
+```
+
+| Argument | Description |
+|---|---|
+| `meta_path` | Path to `metadata.json` |
+| `data_dir` | Root of `bev_data/` (parent of `full_bevs/`, `crops/`, `labels/`) |
+| `T` | Temporal window length — number of consecutive frames per sample |
+| `split` | `'train'` or `'val'` |
+| `val_scenes` | List of scene names held out for validation, e.g. `['scene-1094']` |
+
+### `__getitem__` return values
+
+| Tensor | Shape | Description |
+|---|---|---|
+| `bev_stack` | `(T*3, 500, 500)` | T full-scene BEV frames concatenated along channel axis |
+| `crop_stack` | `(T*3, 64, 64)` | T vehicle-centred crop frames concatenated along channel axis |
+| `box_params` | `(T, 7)` | `[x, y, z, length, width, height, yaw]` per frame |
+| `label` | `(2,)` | `[vx, vy]` ground-truth velocity at the **last** frame in the window |
+
+---
+
+## `model.py` — `TemporalVelocityPredictor`
+
+Predicts vehicle velocity `[vx, vy]` from a temporal window of T BEV frames, crops, and 3D box parameters.
+
+### Architecture
+
+```
+Full BEV  (B, T*3, 500, 500) → split into T → BEVEncoder  → (B, T, 256) ─┐
+Crop      (B, T*3, 64,  64 ) → split into T → CropEncoder → (B, T, 128) ──┼→ cat → (B, T, 416) → GRU → (B, 256) → head → (B, 2)
+Box params (B, T, 7)         → Linear(7→32) →              (B, T, 32)  ──┘
+```
+
+### Sub-modules
+
+| Class | Input | Output | Description |
+|---|---|---|---|
+| `BEVEncoder` | `(B, 3, 500, 500)` | `(B, 256)` | 4-layer CNN + adaptive avg pool + linear |
+| `CropEncoder` | `(B, 3, 64, 64)` | `(B, 128)` | 3-layer CNN + adaptive avg pool + linear |
+| `TemporalVelocityPredictor` | bev, crop, box | `(B, 2)` | Encodes T frames separately, feeds GRU, decodes hidden state |
+
+### Constructor
+
+```python
+TemporalVelocityPredictor(T=3, box_dim=7, hidden_size=256)
+```
+
+### Forward signature
+
+```python
+model(bev_stack, crop_stack, box_params) → (B, 2)
+```
+
+Outputs are in **normalized label space**. Use `label_mean` and `label_std` from the checkpoint to convert back to m/s:
+
+```python
+pred_ms = pred * label_std + label_mean
+```

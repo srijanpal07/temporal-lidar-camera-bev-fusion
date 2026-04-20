@@ -8,7 +8,9 @@ scripts/
 ├── filter_dataset.py  # Find qualifying vehicle instances
 ├── visualize.py       # Rerun 3D visualizer
 ├── save_bev.py        # Generate BEV training data
-└── check_bev.py       # Verify save_bev.py output
+├── check_bev.py       # Verify save_bev.py output
+├── train.py           # Train the velocity prediction model
+└── infer.py           # Run inference and save predictions
 ```
 
 ---
@@ -21,6 +23,8 @@ scripts/
 3. visualize.py       → inspect a scene or specific vehicle interactively
 4. save_bev.py        → generate BEV data for a chosen instance token
 5. check_bev.py       → verify the saved data is correct
+6. train.py           → train the model, saves checkpoints/best_model.pt
+7. infer.py           → run inference on val set, saves results/predictions.json
 ```
 
 ---
@@ -179,6 +183,85 @@ python scripts/save_bev.py --instance a3f2c1 --output datasets/bev_data
 
 - If the instance is visible in fewer than 39 of the ~40 frames, a warning is printed. The script still runs and saves what it can.
 - Frames with NaN velocity or vehicle outside BEV range are marked `is_valid=False` in metadata and have no `.npy` files saved.
+
+---
+
+## `train.py` — Train the velocity prediction model
+
+Trains `TemporalVelocityPredictor` end-to-end using MSE loss on normalized `[vx, vy]` labels. Validation loss is computed each epoch on the held-out val scene. The best checkpoint is saved to `checkpoints/best_model.pt`.
+
+```bash
+python scripts/train.py
+```
+
+**Key config constants (edit at top of file):**
+
+| Variable | Default | Description |
+|---|---|---|
+| `T` | `3` | Temporal window size (number of consecutive frames per sample) |
+| `BATCH_SIZE` | `20` | Training batch size |
+| `EPOCHS` | `50` | Total training epochs |
+| `LR` | `1e-4` | Adam learning rate |
+| `VAL_SCENES` | `['scene-1094']` | Scene(s) held out for validation |
+
+**Checkpoint contents (`checkpoints/best_model.pt`):**
+
+| Key | Description |
+|---|---|
+| `model_state` | Model weights |
+| `optim_state` | Adam optimizer state |
+| `epoch` | Epoch at which this checkpoint was saved |
+| `val_loss` | Validation loss (normalized space) at save time |
+| `T` | Temporal window size used during training |
+| `label_mean` | Per-component mean of training labels `(2,)` |
+| `label_std` | Per-component std of training labels `(2,)` |
+
+**Expected output:**
+```
+=== Hyperparameters ===
+  T          = 3
+  BATCH_SIZE = 20
+  ...
+Label mean (vx, vy): [...]
+Label std  (vx, vy): [...]
+
+CUDA available: True — training on cuda
+Train samples: 39  Val samples: 38
+Epoch 001 | train_loss=X.XXXX | val_loss=X.XXXX
+  → Saved best model (val_loss=X.XXXX)
+...
+```
+
+---
+
+## `infer.py` — Run inference on the validation set
+
+Loads `checkpoints/best_model.pt`, reconstructs the model, runs it on the validation set, and saves per-sample predictions to `results/predictions.json`. Predictions are denormalized using `label_mean`/`label_std` from the checkpoint.
+
+```bash
+python scripts/infer.py
+```
+
+**Output — `results/predictions.json`:** a list of objects, one per validation sample:
+
+| Field | Description |
+|---|---|
+| `sample_idx` | Sample index in the val set |
+| `pred_vx`, `pred_vy` | Predicted velocity components (m/s) |
+| `gt_vx`, `gt_vy` | Ground-truth velocity components (m/s) |
+| `speed_pred`, `speed_gt` | Scalar speeds `‖[vx, vy]‖` (m/s) |
+| `speed_error` | `|speed_pred − speed_gt|` |
+| `vector_error` | `‖pred − gt‖` — primary evaluation metric |
+
+Also prints mean vector error across all val samples.
+
+**Expected output:**
+```
+[000] gt=X.XXm/s  pred=X.XXm/s  err=X.XXX
+[001] gt=X.XXm/s  pred=X.XXm/s  err=X.XXX
+...
+Mean vector error: X.XXXX m/s
+```
 
 ---
 

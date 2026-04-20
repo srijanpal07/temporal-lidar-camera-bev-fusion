@@ -16,15 +16,24 @@ csci5527_final_project/
 │       ├── crops/              # Per-frame vehicle crops (3, 64, 64)
 │       ├── labels/             # Per-frame velocity labels (2,) → [vx, vy]
 │       └── metadata.json       # All frame metadata
-├── outputs/                    # Misc script outputs
+├── src/
+│   ├── dataset.py              # BEVVelocityDataset — temporal sliding-window PyTorch dataset
+│   ├── model.py                # TemporalVelocityPredictor — BEV + Crop + GRU model
+│   └── utils.py                # Shared helper utilities
+├── checkpoints/                # Saved model checkpoints (best_model.pt)
+├── results/                    # Inference output (predictions.json)
+├── outputs/                    # Misc script outputs (logs, plots)
 ├── scripts/
 │   ├── check_dataset.py        # Sanity-check the raw nuScenes dataset
 │   ├── filter_dataset.py       # Find qualifying vehicle instances
 │   ├── visualize.py            # Rerun 3D visualizer
 │   ├── save_bev.py             # Generate and save BEV training data
-│   └── check_bev.py            # Verify save_bev.py output
+│   ├── check_bev.py            # Verify save_bev.py output
+│   ├── train.py                # Train the velocity prediction model
+│   └── infer.py                # Run inference and save predictions.json
 ├── datasets/README.md          # Dataset documentation (raw, filtered, bev_data)
 ├── scripts/README.md           # Scripts documentation
+├── src/README.md               # Model and dataset module documentation
 ├── requirements.txt
 ├── setup.sh
 └── README.md
@@ -92,6 +101,20 @@ See [datasets/README.md](datasets/README.md) for full details.
 
 ---
 
+## End-to-End Workflow
+
+```
+1. check_dataset.py   → confirm raw dataset loaded correctly
+2. filter_dataset.py  → find qualifying vehicle instance tokens
+3. visualize.py       → inspect a scene or specific vehicle
+4. save_bev.py        → generate BEV data for each instance token
+5. check_bev.py       → verify saved data is correct
+6. train.py           → train the model, saves checkpoints/best_model.pt
+7. infer.py           → run inference, saves results/predictions.json
+```
+
+---
+
 ## Scripts Overview
 
 | Script | Purpose |
@@ -101,5 +124,23 @@ See [datasets/README.md](datasets/README.md) for full details.
 | `visualize.py` | Rerun 3D visualizer with LiDAR, cameras, boxes, and velocity arrows |
 | `save_bev.py` | Generate and save BEV arrays, crops, labels, and metadata for training |
 | `check_bev.py` | Sanity-check the output of `save_bev.py` |
+| `train.py` | Train `TemporalVelocityPredictor` with MSE loss, saves best checkpoint |
+| `infer.py` | Load checkpoint, run on val set, save per-sample predictions to JSON |
 
 See [scripts/README.md](scripts/README.md) for full usage and argument details.
+
+---
+
+## Model Overview
+
+The model (`src/model.py`) takes a temporal window of **T consecutive frames** and predicts `[vx, vy]` for the target vehicle at the last frame.
+
+```
+Full BEV  (T×3, 500, 500) → BEVEncoder  (per frame) → (T, 256) ─┐
+Crop      (T×3, 64,  64 ) → CropEncoder (per frame) → (T, 128) ──┼→ (T, 416) → GRU → (256,) → [vx, vy]
+Box params (T, 7)         → Linear proj             → (T, 32)  ──┘
+```
+
+Labels are **normalized** to zero-mean unit-variance during training. The normalization stats (`label_mean`, `label_std`) are saved in the checkpoint and used by `infer.py` to denormalize predictions back to m/s.
+
+See [src/README.md](src/README.md) for full module documentation.
