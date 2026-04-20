@@ -8,40 +8,13 @@ Investigates object-level vehicle velocity estimation using temporal Bird's-Eye 
 
 ```
 csci5527_final_project/
-├── datasets/
-│   ├── raw/                    # nuScenes mini dataset (downloaded by setup.sh)
-│   ├── filtered/               # Pre-filtered event data (work in progress)
-│   └── bev_data/               # Generated BEV training data (save_bev.py output)
-│       ├── full_bevs/          # Per-frame BEV arrays  (3, 500, 500)
-│       ├── crops/              # Per-frame vehicle crops (3, 64, 64)
-│       ├── labels/             # Per-frame velocity labels (2,) → [vx, vy]
-│       └── metadata.json       # All frame metadata
-├── src/
-│   ├── dataset.py              # BEVVelocityDataset — temporal sliding-window PyTorch dataset
-│   ├── model.py                # TemporalVelocityPredictor — BEV + Crop + GRU model
-│   └── utils.py                # Shared helper utilities
-├── configs/
-│   └── train.yaml              # Hyperparameters and paths for training
-├── outputs/                    # All generated outputs
-│   ├── checkpoints/            # Saved model checkpoints (best_model.pt)
-│   ├── results/                # Inference output (predictions.json)
-│   ├── logs/                   # Training logs
-│   ├── plots/                  # Visualisation plots
-│   └── runs/                   # TensorBoard run data
-├── scripts/
-│   ├── check_dataset.py        # Sanity-check the raw nuScenes dataset
-│   ├── filter_dataset.py       # Find qualifying vehicle instances
-│   ├── visualize.py            # Rerun 3D visualizer
-│   ├── save_bev.py             # Generate and save BEV training data
-│   ├── check_bev.py            # Verify save_bev.py output
-│   ├── train.py                # Train the velocity prediction model
-│   └── infer.py                # Run inference and save predictions.json
-├── datasets/README.md          # Dataset documentation (raw, filtered, bev_data)
-├── scripts/README.md           # Scripts documentation
-├── src/README.md               # Model and dataset module documentation
-├── requirements.txt            # Python dependencies (install with pip install -r requirements.txt)
-├── setup.sh
-└── README.md
+├── datasets/          # Raw nuScenes data + generated BEV training data  → datasets/README.md
+├── src/               # Model and dataset modules                         → src/README.md
+├── scripts/           # Data pipeline + training + inference scripts      → scripts/README.md
+├── configs/           # Training hyperparameters (train.yaml)
+├── outputs/           # Checkpoints, predictions, plots, logs
+├── requirements.txt
+└── setup.sh
 ```
 
 ---
