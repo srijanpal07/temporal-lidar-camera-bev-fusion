@@ -188,23 +188,31 @@ python scripts/save_bev.py --instance a3f2c1 --output datasets/bev_data
 
 ## `train.py` — Train the velocity prediction model
 
-Trains `TemporalVelocityPredictor` end-to-end using MSE loss on normalized `[vx, vy]` labels. Validation loss is computed each epoch on the held-out val scene. The best checkpoint is saved to `checkpoints/best_model.pt`.
+Trains `TemporalVelocityPredictor` end-to-end using MSE loss on normalized `[vx, vy]` labels. Validation loss is computed each epoch on the temporal held-out split. The best checkpoint is saved to `outputs/checkpoints/best_model.pt`.
+
+Hyperparameters are loaded from a YAML config file (default: `configs/train.yaml`). Edit that file to change any setting — no need to touch the script.
 
 ```bash
+# Default config
 python scripts/train.py
+
+# Custom config
+python scripts/train.py --config configs/train.yaml
 ```
 
-**Key config constants (edit at top of file):**
+**Config keys (`configs/train.yaml`):**
 
-| Variable | Default | Description |
+| Key | Default | Description |
 |---|---|---|
-| `T` | `3` | Temporal window size (number of consecutive frames per sample) |
-| `BATCH_SIZE` | `20` | Training batch size |
-| `EPOCHS` | `50` | Total training epochs |
-| `LR` | `1e-4` | Adam learning rate |
-| `VAL_LAST_N` | `10` | Last N frames of every scene held out for validation |
+| `training.T` | `3` | Temporal window size (number of consecutive frames per sample) |
+| `training.batch_size` | `20` | Training batch size |
+| `training.epochs` | `50` | Total training epochs |
+| `training.lr` | `1e-4` | Adam learning rate |
+| `training.val_last_n` | `10` | Last N frames of every scene held out for validation |
+| `output.ckpt_dir` | `outputs/checkpoints` | Directory to save checkpoints |
+| `output.plots_dir` | `outputs/plots` | Directory to save training plots |
 
-**Checkpoint contents (`checkpoints/best_model.pt`):**
+**Checkpoint contents (`outputs/checkpoints/best_model.pt`):**
 
 | Key | Description |
 |---|---|
@@ -230,13 +238,14 @@ Train samples: 39  Val samples: 38
 Epoch 001 | train_loss=X.XXXX | val_loss=X.XXXX
   → Saved best model (val_loss=X.XXXX)
 ...
+Loss curve saved to outputs/plots/loss_curve.png
 ```
 
 ---
 
 ## `infer.py` — Run inference on the validation set
 
-Loads `checkpoints/best_model.pt`, reconstructs the model, runs it on the validation set, and saves per-sample predictions to `results/predictions.json`. Predictions are denormalized using `label_mean`/`label_std` from the checkpoint.
+Loads `outputs/checkpoints/best_model.pt`, reconstructs the model, runs it on the validation set, and saves per-sample predictions to `outputs/results/predictions.json`. Predictions are denormalized using `label_mean`/`label_std` from the checkpoint.
 
 ```bash
 python scripts/infer.py

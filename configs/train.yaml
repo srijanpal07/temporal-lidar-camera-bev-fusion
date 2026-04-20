@@ -1,0 +1,14 @@
+data:
+  data_dir: datasets/bev_data
+  meta_path: datasets/bev_data/metadata.json
+
+training:
+  T: 5               # temporal window length (number of consecutive frames)
+  batch_size: 10
+  epochs: 50
+  lr: 1.0e-4
+  val_last_n: 5     # last N frames of every scene held out for validation
+
+output:
+  ckpt_dir:  outputs/checkpoints
+  plots_dir: outputs/plots

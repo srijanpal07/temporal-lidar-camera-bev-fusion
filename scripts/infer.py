@@ -7,9 +7,10 @@ from src.dataset import BEVVelocityDataset
 from src.model   import TemporalVelocityPredictor
 from torch.utils.data import DataLoader
 
-DATA_DIR  = 'datasets/bev_data'
-META_PATH = 'datasets/bev_data/metadata.json'
-CKPT_PATH = 'checkpoints/best_model.pt'
+DATA_DIR   = 'datasets/bev_data'
+META_PATH  = 'datasets/bev_data/metadata.json'
+CKPT_PATH  = 'outputs/checkpoints/best_model.pt'
+RESULTS_DIR = 'outputs/results'
 
 # Load checkpoint
 ckpt   = torch.load(CKPT_PATH, map_location='cpu')
@@ -50,8 +51,8 @@ with torch.no_grad():
         print(f"[{i:03d}] gt={speed_gt:.2f}m/s  pred={speed_pred:.2f}m/s  err={error:.3f}")
 
 # Save results
-os.makedirs('results', exist_ok=True)
-with open('results/predictions.json', 'w') as f:
+os.makedirs(RESULTS_DIR, exist_ok=True)
+with open(os.path.join(RESULTS_DIR, 'predictions.json'), 'w') as f:
     json.dump(results, f, indent=2)
 
 mae = np.mean([r['vector_error'] for r in results])

@@ -1,24 +1,37 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import argparse
+import yaml
 import torch
 import torch.nn as nn
+import matplotlib
+matplotlib.use('Agg')  # non-interactive backend — no display needed
+import matplotlib.pyplot as plt
 from torch.utils.data import DataLoader
 from src.dataset import BEVVelocityDataset
 from src.model   import TemporalVelocityPredictor
 
-# --- Config ---
-DATA_DIR   = 'datasets/bev_data'
-META_PATH  = 'datasets/bev_data/metadata.json'
-CKPT_DIR   = 'checkpoints'
-T          = 3
-BATCH_SIZE = 20
-EPOCHS     = 50
-LR         = 1e-4
-VAL_LAST_N = 10   # last N frames of every scene held out for validation
+parser = argparse.ArgumentParser()
+parser.add_argument('--config', default='configs/train.yaml')
+args = parser.parse_args()
+
+with open(args.config) as f:
+    cfg = yaml.safe_load(f)
+
+DATA_DIR   = cfg['data']['data_dir']
+META_PATH  = cfg['data']['meta_path']
+CKPT_DIR   = cfg['output']['ckpt_dir']
+PLOTS_DIR  = cfg['output']['plots_dir']
+T          = cfg['training']['T']
+BATCH_SIZE = cfg['training']['batch_size']
+EPOCHS     = cfg['training']['epochs']
+LR         = cfg['training']['lr']
+VAL_LAST_N = cfg['training']['val_last_n']
 
 os.makedirs(CKPT_DIR, exist_ok=True)
+os.makedirs(PLOTS_DIR, exist_ok=True)
 
-print("=== Hyperparameters ===")
+print(f"=== Config: {args.config} ===")
 print(f"  T          = {T}")
 print(f"  BATCH_SIZE = {BATCH_SIZE}")
 print(f"  EPOCHS     = {EPOCHS}")
@@ -38,9 +51,9 @@ val_loader    = DataLoader(val_dataset,   batch_size=BATCH_SIZE, shuffle=False)
 print(f"Train samples: {len(train_dataset)}  Val samples: {len(val_dataset)}")
 
 # --- Label normalization stats (computed from training set only) ---
-all_labels  = torch.stack([train_dataset[i][3] for i in range(len(train_dataset))])
-label_mean  = all_labels.mean(0)   # (2,)
-label_std   = all_labels.std(0).clamp(min=1e-6)  # (2,)
+all_labels = torch.stack([train_dataset[i][3] for i in range(len(train_dataset))])
+label_mean = all_labels.mean(0)   # (2,)
+label_std  = all_labels.std(0).clamp(min=1e-6)  # (2,)
 print(f"Label mean (vx, vy): {label_mean.tolist()}")
 print(f"Label std  (vx, vy): {label_std.tolist()}")
 
@@ -49,12 +62,13 @@ device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 print(f"\nCUDA available: {torch.cuda.is_available()} — training on {device}")
 label_mean = label_mean.to(device)
 label_std  = label_std.to(device)
-model  = TemporalVelocityPredictor(T=T).to(device)
-optim  = torch.optim.Adam(model.parameters(), lr=LR)
+model   = TemporalVelocityPredictor(T=T).to(device)
+optim   = torch.optim.Adam(model.parameters(), lr=LR)
 loss_fn = nn.MSELoss()
 
 # --- Training loop ---
 best_val_loss = float('inf')
+train_losses, val_losses = [], []
 
 for epoch in range(EPOCHS):
     # Train
@@ -83,6 +97,8 @@ for epoch in range(EPOCHS):
     train_loss /= len(train_loader)
     val_loss   /= len(val_loader)
 
+    train_losses.append(train_loss)
+    val_losses.append(val_loss)
     print(f"Epoch {epoch+1:03d} | train_loss={train_loss:.4f} | val_loss={val_loss:.4f}")
 
     # Save best model
@@ -99,3 +115,24 @@ for epoch in range(EPOCHS):
             'label_std':  label_std.cpu(),
         }, os.path.join(CKPT_DIR, 'best_model.pt'))
         print(f"  → Saved best model (val_loss={val_loss:.4f})")
+
+# --- Plot training curves ---
+epochs = range(1, EPOCHS + 1)
+best_epoch = val_losses.index(min(val_losses)) + 1
+
+fig, ax = plt.subplots(figsize=(9, 5))
+ax.plot(epochs, train_losses, label='Train loss')
+ax.plot(epochs, val_losses,   label='Val loss')
+ax.axvline(best_epoch, color='grey', linestyle='--', linewidth=0.8,
+           label=f'Best epoch ({best_epoch})')
+ax.set_xlabel('Epoch')
+ax.set_ylabel('MSE loss (normalized)')
+ax.set_title('Training and Validation Loss')
+ax.legend()
+ax.grid(True, alpha=0.3)
+fig.tight_layout()
+
+plot_path = os.path.join(PLOTS_DIR, 'loss_curve.png')
+fig.savefig(plot_path, dpi=150)
+plt.close(fig)
+print(f"\nLoss curve saved to {plot_path}")

@@ -20,9 +20,14 @@ csci5527_final_project/
 │   ├── dataset.py              # BEVVelocityDataset — temporal sliding-window PyTorch dataset
 │   ├── model.py                # TemporalVelocityPredictor — BEV + Crop + GRU model
 │   └── utils.py                # Shared helper utilities
-├── checkpoints/                # Saved model checkpoints (best_model.pt)
-├── results/                    # Inference output (predictions.json)
-├── outputs/                    # Misc script outputs (logs, plots)
+├── configs/
+│   └── train.yaml              # Hyperparameters and paths for training
+├── outputs/                    # All generated outputs
+│   ├── checkpoints/            # Saved model checkpoints (best_model.pt)
+│   ├── results/                # Inference output (predictions.json)
+│   ├── logs/                   # Training logs
+│   ├── plots/                  # Visualisation plots
+│   └── runs/                   # TensorBoard run data
 ├── scripts/
 │   ├── check_dataset.py        # Sanity-check the raw nuScenes dataset
 │   ├── filter_dataset.py       # Find qualifying vehicle instances
@@ -34,7 +39,7 @@ csci5527_final_project/
 ├── datasets/README.md          # Dataset documentation (raw, filtered, bev_data)
 ├── scripts/README.md           # Scripts documentation
 ├── src/README.md               # Model and dataset module documentation
-├── requirements.txt
+├── requirements.txt            # Python dependencies (install with pip install -r requirements.txt)
 ├── setup.sh
 └── README.md
 ```
@@ -128,6 +133,28 @@ See [datasets/README.md](datasets/README.md) for full details.
 | `infer.py` | Load checkpoint, run on val set, save per-sample predictions to JSON |
 
 See [scripts/README.md](scripts/README.md) for full usage and argument details.
+
+---
+
+## Configuration
+
+All training hyperparameters live in [configs/train.yaml](configs/train.yaml) — edit that file instead of touching the script:
+
+```yaml
+training:
+  T: 5
+  batch_size: 10
+  epochs: 50
+  lr: 1.0e-4
+  val_last_n: 5
+
+output:
+  ckpt_dir:  outputs/checkpoints
+  plots_dir: outputs/plots
+```
+
+Pass a different config file with `python scripts/train.py --config configs/my_experiment.yaml`.
+
 
 ---
 
