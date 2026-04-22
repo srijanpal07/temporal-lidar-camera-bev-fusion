@@ -3,7 +3,7 @@ data:
   meta_path: datasets/bev_data/metadata.json
 
 training:
-  T: 5               # temporal window length (number of consecutive frames)
+  T: 3               # temporal window length (number of consecutive frames)
   batch_size: 10
   epochs: 50
   lr: 1.0e-4
