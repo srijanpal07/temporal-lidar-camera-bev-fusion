@@ -53,7 +53,7 @@ Velocity:
 
 Requirements: nuScenes devkit, Rerun  (pip install rerun-sdk nuscenes-devkit)
 Dataset must be present at:
-    /home/beast/Documents/CSCI 5527/Project/datasets  (version v1.0-mini)
+    <project_root>/datasets/raw/  (version v1.0-mini)
 """
 
 import argparse

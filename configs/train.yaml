@@ -10,5 +10,6 @@ training:
   val_last_n: 5     # last N frames of every scene held out for validation
 
 output:
-  ckpt_dir:  outputs/checkpoints
-  plots_dir: outputs/plots
+  ckpt_dir:    outputs/checkpoints
+  plots_dir:   outputs/plots
+  results_dir: outputs/results

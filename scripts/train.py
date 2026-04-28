@@ -51,9 +51,11 @@ val_loader    = DataLoader(val_dataset,   batch_size=BATCH_SIZE, shuffle=False)
 print(f"Train samples: {len(train_dataset)}  Val samples: {len(val_dataset)}")
 
 # --- Label normalization stats (computed from training set only) ---
-all_labels = torch.stack([train_dataset[i][3] for i in range(len(train_dataset))])
-label_mean = all_labels.mean(0)   # (2,)
-label_std  = all_labels.std(0).clamp(min=1e-6)  # (2,)
+# Each sample is a list of metadata dicts; last frame holds velocity_gt
+train_labels = [window[-1]['velocity_gt'] for window in train_dataset.samples]
+all_labels   = torch.tensor(train_labels, dtype=torch.float32)
+label_mean   = all_labels.mean(0)             # (2,)
+label_std    = all_labels.std(0).clamp(min=1e-6)  # (2,)
 print(f"Label mean (vx, vy): {label_mean.tolist()}")
 print(f"Label std  (vx, vy): {label_std.tolist()}")
 

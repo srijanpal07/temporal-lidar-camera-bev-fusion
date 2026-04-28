@@ -26,7 +26,7 @@ Output fields per qualifying instance:
 
 Requirements: nuScenes devkit  (pip install nuscenes-devkit)
 Dataset must be present at:
-    /home/beast/Documents/CSCI 5527/Project/datasets  (version v1.0-mini)
+    <project_root>/datasets/raw/  (version v1.0-mini)
 """
 
 import os

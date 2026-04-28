@@ -1,8 +1,0 @@
-Option 1 — Efficiency angle
-Show your lightweight model gets close to BEVFormer's velocity estimation accuracy at a fraction of the compute. This is what PowerBEV did. If you can show 90% of the accuracy with 10x less compute, that's a real contribution.
-
-Option 2 — LiDAR vs Camera BEV comparison
-Your earlier conversations show you built a LiDAR BEV pipeline. Nobody in your related work directly compares LiDAR BEV vs Camera BEV for isolated velocity regression on the same task. That gap is small but real.
-
-Option 3 — How many frames matter?
-Run an ablation: T=1, T=2, T=3, T=5 frames. Show the curve of accuracy vs temporal window size. This is simple to implement and actually answers a concrete question nobody has cleanly answered for velocity regression specifically.
