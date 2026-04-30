@@ -1,6 +1,6 @@
 data:
-  data_dir: datasets/bev_data
-  meta_path: datasets/bev_data/metadata.json
+  data_dir: datasets/bev_data_baseline
+  meta_path: datasets/bev_data_baseline/metadata.json
 
 training:
   seed: 552701       # CSCI 5527: Version 01

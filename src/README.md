@@ -31,7 +31,7 @@ BEVVelocityDataset(meta_path, data_dir, T=3, split='train', val_last_n=10)
 | Argument | Description |
 |---|---|
 | `meta_path` | Path to `metadata.json` |
-| `data_dir` | Root of `bev_data/` (parent of `full_bevs/`, `crops/`, `labels/`) |
+| `data_dir` | Root of `bev_data_baseline/` (parent of `full_bevs/`, `crops/`, `labels/`) |
 | `T` | Temporal window length — number of consecutive frames per sample |
 | `split` | `'train'` or `'val'` |
 | `val_last_n` | Number of frames at the end of each scene reserved for validation (default: 10) |

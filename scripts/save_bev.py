@@ -4,7 +4,7 @@ of its scene. Intended to build the training dataset for BEV-based velocity
 estimation.
 
 Output directory structure:
-    datasets/bev_data/
+    datasets/bev_data_baseline/
     ├── full_bevs/   scene-0061_frame000.npy  → (3, 500, 500) float32
     ├── crops/       scene-0061_frame000.npy  → (3, 64, 64)   float32
     ├── labels/      scene-0061_frame000.npy  → (2,)           float32  [vx, vy]
@@ -29,12 +29,12 @@ Crop convention:
 Usage:
     python scripts/save_bev.py --instance a3f2c1
     python scripts/save_bev.py --instance a3f2c1 --scene scene-0061
-    python scripts/save_bev.py --instance a3f2c1 --output datasets/bev_data
+    python scripts/save_bev.py --instance a3f2c1 --output datasets/bev_data_baseline
 
 Arguments:
     --instance  (required) Instance token or suffix from filter_dataset.py output.
     --scene     Scene name (e.g. 'scene-0061'). Auto-detected from instance if omitted.
-    --output    Root output directory (default: datasets/bev_data).
+    --output    Root output directory (default: datasets/bev_data_baseline).
 """
 
 import argparse
@@ -213,8 +213,8 @@ def main():
                         help="Instance token or suffix of the target vehicle (from filter_dataset.py).")
     parser.add_argument('--scene',  default=None,
                         help="Scene name (e.g. 'scene-0061'). Auto-detected from instance if omitted.")
-    parser.add_argument('--output', default=os.path.join('datasets', 'bev_data'),
-                        help="Root output directory (default: datasets/bev_data).")
+    parser.add_argument('--output', default=os.path.join('datasets', 'bev_data_baseline'),
+                        help="Root output directory (default: datasets/bev_data_baseline).")
     args = parser.parse_args()
 
     nusc = NuScenes(

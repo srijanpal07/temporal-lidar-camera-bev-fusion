@@ -138,10 +138,10 @@ python scripts/visualize.py --instance-only a3f2c1 --scene scene-0061
 ## `save_bev.py` — Generate BEV training data
 
 For a specified vehicle instance, iterates over all frames in its scene and saves:
-- **`datasets/bev_data/full_bevs/`** — full BEV array `(3, 500, 500)` float32
-- **`datasets/bev_data/crops/`** — vehicle crop `(3, 64, 64)` float32
-- **`datasets/bev_data/labels/`** — velocity label `(2,)` float32 → `[vx, vy]`
-- **`datasets/bev_data/metadata.json`** — per-frame metadata list
+- **`datasets/bev_data_baseline/full_bevs/`** — full BEV array `(3, 500, 500)` float32
+- **`datasets/bev_data_baseline/crops/`** — vehicle crop `(3, 64, 64)` float32
+- **`datasets/bev_data_baseline/labels/`** — velocity label `(2,)` float32 → `[vx, vy]`
+- **`datasets/bev_data_baseline/metadata.json`** — per-frame metadata list
 
 Arrays are only saved for valid frames (`is_valid=True`). Running the script for multiple instances accumulates all data in the same output directory — duplicate entries are automatically skipped.
 
@@ -153,7 +153,7 @@ See [datasets/README.md](../datasets/README.md) for full details on the output f
 |---|---|---|
 | `--instance` | **(required)** | Instance token or suffix from `filter_dataset.py` output |
 | `--scene` | auto-detected | Scene name (e.g. `scene-0061`). Auto-detected from the instance if omitted |
-| `--output` | `datasets/bev_data` | Root output directory |
+| `--output` | `datasets/bev_data_baseline` | Root output directory |
 
 ### Examples
 
@@ -165,7 +165,7 @@ python scripts/save_bev.py --instance a3f2c1
 python scripts/save_bev.py --instance a3f2c1 --scene scene-0061
 
 # Custom output directory
-python scripts/save_bev.py --instance a3f2c1 --output datasets/bev_data
+python scripts/save_bev.py --instance a3f2c1 --output datasets/bev_data_baseline
 ```
 
 ### BEV format details
@@ -296,14 +296,14 @@ Prints a pass/fail summary, stats (speed and distance ranges), and a sample fram
 
 | Argument | Default | Description |
 |---|---|---|
-| `--data` | `datasets/bev_data` | Root bev_data directory to verify |
+| `--data` | `datasets/bev_data_baseline` | Root bev_data directory to verify |
 
 ```bash
 # Default
 python scripts/check_bev.py
 
 # Custom directory
-python scripts/check_bev.py --data datasets/bev_data
+python scripts/check_bev.py --data datasets/bev_data_baseline
 ```
 
 **Expected output (all passing):**

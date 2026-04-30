@@ -14,7 +14,7 @@ Prints a summary and flags any issues found.
 
 Usage:
     python scripts/check_bev.py
-    python scripts/check_bev.py --data datasets/bev_data
+    python scripts/check_bev.py --data datasets/bev_data_baseline
 """
 
 import argparse
@@ -25,8 +25,8 @@ import numpy as np
 
 def main():
     parser = argparse.ArgumentParser(description="Sanity-check save_bev.py output")
-    parser.add_argument('--data', default=os.path.join('datasets', 'bev_data'),
-                        help="Root bev_data directory (default: datasets/bev_data).")
+    parser.add_argument('--data', default=os.path.join('datasets', 'bev_data_baseline'),
+                        help="Root bev_data directory (default: datasets/bev_data_baseline).")
     args = parser.parse_args()
 
     meta_path = os.path.join(args.data, 'metadata.json')
