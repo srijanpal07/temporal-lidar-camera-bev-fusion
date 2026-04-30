@@ -3,11 +3,17 @@ data:
   meta_path: datasets/bev_data/metadata.json
 
 training:
+  seed: 552701       # CSCI 5527: Version 01
   T: 3               # temporal window length (number of consecutive frames)
   batch_size: 10
   epochs: 50
   lr: 1.0e-4
+  weight_decay: 0.0
   val_last_n: 5     # last N frames of every scene held out for validation
+
+model:
+  hidden_size: 256
+  box_dim: 7
 
 output:
   ckpt_dir:    outputs/checkpoints

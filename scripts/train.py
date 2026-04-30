@@ -1,7 +1,9 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import argparse
+import random
 import yaml
+import numpy as np
 import torch
 import torch.nn as nn
 import matplotlib
@@ -18,25 +20,41 @@ args = parser.parse_args()
 with open(args.config) as f:
     cfg = yaml.safe_load(f)
 
-DATA_DIR   = cfg['data']['data_dir']
-META_PATH  = cfg['data']['meta_path']
-CKPT_DIR   = cfg['output']['ckpt_dir']
-PLOTS_DIR  = cfg['output']['plots_dir']
-T          = cfg['training']['T']
-BATCH_SIZE = cfg['training']['batch_size']
-EPOCHS     = cfg['training']['epochs']
-LR         = cfg['training']['lr']
-VAL_LAST_N = cfg['training']['val_last_n']
+DATA_DIR     = cfg['data']['data_dir']
+META_PATH    = cfg['data']['meta_path']
+CKPT_DIR     = cfg['output']['ckpt_dir']
+PLOTS_DIR    = cfg['output']['plots_dir']
+SEED         = cfg['training']['seed']
+T            = cfg['training']['T']
+BATCH_SIZE   = cfg['training']['batch_size']
+EPOCHS       = cfg['training']['epochs']
+LR           = cfg['training']['lr']
+WEIGHT_DECAY = cfg['training']['weight_decay']
+VAL_LAST_N   = cfg['training']['val_last_n']
+HIDDEN_SIZE  = cfg['model']['hidden_size']
+BOX_DIM      = cfg['model']['box_dim']
+
+# --- Reproducibility ---
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+torch.backends.cudnn.deterministic = True
+torch.backends.cudnn.benchmark = False
 
 os.makedirs(CKPT_DIR, exist_ok=True)
 os.makedirs(PLOTS_DIR, exist_ok=True)
 
 print(f"=== Config: {args.config} ===")
+print(f"  SEED       = {SEED}")
 print(f"  T          = {T}")
 print(f"  BATCH_SIZE = {BATCH_SIZE}")
 print(f"  EPOCHS     = {EPOCHS}")
 print(f"  LR         = {LR}")
+print(f"  WEIGHT_DECAY = {WEIGHT_DECAY}")
 print(f"  VAL_LAST_N = {VAL_LAST_N}")
+print(f"  HIDDEN_SIZE= {HIDDEN_SIZE}")
+print(f"  BOX_DIM    = {BOX_DIM}")
 print(f"  CKPT_DIR   = {CKPT_DIR}")
 
 # --- Data ---
@@ -45,7 +63,9 @@ train_dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
 val_dataset   = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
                                     split='val',   val_last_n=VAL_LAST_N)
 
-train_loader  = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
+_g = torch.Generator()
+_g.manual_seed(SEED)
+train_loader  = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True,  generator=_g)
 val_loader    = DataLoader(val_dataset,   batch_size=BATCH_SIZE, shuffle=False)
 
 print(f"Train samples: {len(train_dataset)}  Val samples: {len(val_dataset)}")
@@ -64,8 +84,8 @@ device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 print(f"\nCUDA available: {torch.cuda.is_available()} — training on {device}")
 label_mean = label_mean.to(device)
 label_std  = label_std.to(device)
-model   = TemporalVelocityPredictor(T=T).to(device)
-optim   = torch.optim.Adam(model.parameters(), lr=LR)
+model   = TemporalVelocityPredictor(T=T, box_dim=BOX_DIM, hidden_size=HIDDEN_SIZE).to(device)
+optim   = torch.optim.Adam(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
 loss_fn = nn.MSELoss()
 
 # --- Training loop ---
@@ -107,14 +127,17 @@ for epoch in range(EPOCHS):
     if val_loss < best_val_loss:
         best_val_loss = val_loss
         torch.save({
-            'epoch':      epoch,
+            'epoch':       epoch,
             'model_state': model.state_dict(),
             'optim_state': optim.state_dict(),
-            'val_loss':   val_loss,
-            'T':          T,
-            'val_last_n': VAL_LAST_N,
-            'label_mean': label_mean.cpu(),
-            'label_std':  label_std.cpu(),
+            'val_loss':    val_loss,
+            'T':           T,
+            'hidden_size': HIDDEN_SIZE,
+            'box_dim':     BOX_DIM,
+            'val_last_n':  VAL_LAST_N,
+            'seed':        SEED,
+            'label_mean':  label_mean.cpu(),
+            'label_std':   label_std.cpu(),
         }, os.path.join(CKPT_DIR, 'best_model.pt'))
         print(f"  → Saved best model (val_loss={val_loss:.4f})")
 

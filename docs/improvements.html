@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CSCI 5527 — Improvement Plan</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f6fa;
+      color: #1a1a2e;
+      padding: 2.5rem 1.5rem;
+    }
+
+    h1 {
+      font-size: 1.7rem;
+      font-weight: 700;
+      margin-bottom: 0.3rem;
+      color: #0f3460;
+    }
+
+    .subtitle {
+      font-size: 0.9rem;
+      color: #666;
+      margin-bottom: 2.5rem;
+    }
+
+    section {
+      margin-bottom: 2.5rem;
+    }
+
+    h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #0f3460;
+      border-left: 4px solid #e94560;
+      padding-left: 0.7rem;
+      margin-bottom: 1rem;
+    }
+
+    h3 {
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #888;
+      margin: 1.2rem 0 0.6rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      font-size: 0.88rem;
+    }
+
+    thead tr {
+      background: #0f3460;
+      color: #fff;
+    }
+
+    thead th {
+      padding: 0.65rem 1rem;
+      text-align: left;
+      font-weight: 600;
+      font-size: 0.8rem;
+      letter-spacing: 0.03em;
+    }
+
+    tbody tr:nth-child(even) { background: #f9f9fc; }
+    tbody tr:hover { background: #eef2ff; }
+
+    td {
+      padding: 0.65rem 1rem;
+      vertical-align: top;
+      border-bottom: 1px solid #eee;
+      line-height: 1.5;
+    }
+
+    td:first-child {
+      font-weight: 700;
+      color: #e94560;
+      width: 2.5rem;
+      text-align: center;
+    }
+
+    td:nth-child(2) {
+      width: 32%;
+      font-weight: 500;
+    }
+
+    .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 0.15rem 0.45rem;
+      border-radius: 4px;
+      margin-left: 0.4rem;
+      vertical-align: middle;
+    }
+
+    .tag-high   { background: #fde8e8; color: #c0392b; }
+    .tag-medium { background: #fef3e2; color: #d35400; }
+    .tag-low    { background: #e8f8e8; color: #27ae60; }
+
+    .priority-section {
+      background: #fff;
+      border-radius: 8px;
+      padding: 1.2rem 1.5rem;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      font-size: 0.88rem;
+      line-height: 1.8;
+    }
+
+    .priority-section ol {
+      padding-left: 1.3rem;
+    }
+
+    .priority-section li {
+      margin-bottom: 0.25rem;
+    }
+
+    strong { color: #0f3460; }
+
+    /* Lightweight section */
+    .lw-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .lw-card {
+      background: #fff;
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      font-size: 0.88rem;
+    }
+
+    .lw-card h4 {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 0.7rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 2px solid;
+    }
+
+    .lw-card.conflict h4  { color: #c0392b; border-color: #e94560; }
+    .lw-card.change h4    { color: #d35400; border-color: #f39c12; }
+    .lw-card.free h4      { color: #27ae60; border-color: #2ecc71; }
+    .lw-card.keep h4      { color: #2980b9; border-color: #3498db; }
+
+    .lw-card ul {
+      padding-left: 1.1rem;
+      line-height: 1.75;
+    }
+
+    .lw-card ul li { margin-bottom: 0.2rem; }
+
+    .ref {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: #eef2ff;
+      color: #3c4a99;
+      border-radius: 3px;
+      padding: 0.05rem 0.35rem;
+      margin-right: 0.25rem;
+      vertical-align: middle;
+    }
+
+    .bottleneck-note {
+      background: #fff8e1;
+      border-left: 4px solid #f39c12;
+      border-radius: 6px;
+      padding: 0.8rem 1.1rem;
+      font-size: 0.88rem;
+      margin-bottom: 1rem;
+      line-height: 1.6;
+    }
+
+    .revised-table td:nth-child(2) { width: 28%; }
+    .revised-table td:nth-child(3) { width: 28%; }
+  </style>
+</head>
+<body>
+
+  <h1>CSCI 5527 Final Project — Improvement Plan</h1>
+  <p class="subtitle">Vehicle Velocity Estimation from Temporal Multi-Camera BEV Representations</p>
+
+  <!-- ================================================================== -->
+  <section>
+    <h2>1. Saving BEVs, Frames &amp; Crops</h2>
+
+    <h3>BEV Channels</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Change</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td>Add <strong>intensity channel</strong> <code>pc.points[3]</code> — mean intensity per BEV cell <span class="tag tag-low">Low effort</span></td>
+          <td>Reflectivity differs between asphalt, vehicle metal, and vegetation. Directly helps distinguish the target vehicle from surroundings without the model having to infer it from geometry alone.</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>Add <strong>min height channel</strong> (min z per cell) <span class="tag tag-low">Low effort</span></td>
+          <td>Paired with max z, it characterises whether a cell has only ground returns (min ≈ max) or an elevated object (large spread between min and max).</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td>Add <strong>height spread channel</strong> (max z − min z per cell) <span class="tag tag-low">Low effort</span></td>
+          <td>Single number that encodes object height profile per cell. Vehicles have large spread; flat ground has near-zero spread. Easy discriminative feature.</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td><strong>Z-range filtering</strong> — clip points to e.g. −3 m to +7 m before building BEV <span class="tag tag-low">Trivial</span></td>
+          <td>Removes noise from sky returns, bird strikes, and below-ground reflections that add random signal to all channels without contributing useful information.</td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td><strong>Per-channel BEV normalization</strong> — compute mean/std over training set, store in checkpoint <span class="tag tag-low">Low effort</span></td>
+          <td>The channels have very different scales and distributions. Unnormalized inputs cause the CNN to over-respond to whichever channel has the largest absolute values, suppressing the others.</td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td><strong>Ego-motion compensation</strong> — transform each frame's point cloud to the last frame's LiDAR reference before building BEV <span class="tag tag-high">High impact</span></td>
+          <td>The LiDAR frame moves with the ego vehicle. At 10 m/s the entire background shifts ~50 pixels between frames, completely overwhelming the target vehicle's ~5–10 pixel motion. Compensation makes static objects fixed across frames so only moving objects shift.</td>
+        </tr>
+        <tr>
+          <td>7</td>
+          <td><strong>LiDAR sweep accumulation</strong> — accumulate the ~5 intermediate sweeps between keyframes per sample <span class="tag tag-medium">Medium effort</span></td>
+          <td>Keyframe-only BEV has sparse point coverage, especially at range. Accumulating sweeps gives a much denser and more reliable BEV, reducing empty cells and height estimation noise.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Crops</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Change</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>8</td>
+          <td><strong>Increase crop window from 10 m to 16 m</strong> — extracts 80 px then downsamples to 64 px <span class="tag tag-low">Low effort</span></td>
+          <td>Current 10 m window extracts exactly 50 px then <em>upsamples</em> to 64 px — fabricating pixels. At 16 m you extract 80 px then <em>downsample</em> to 64 px, which is information compression not inflation. Also shows more local road/lane context around the vehicle.</td>
+        </tr>
+        <tr>
+          <td>9</td>
+          <td><strong>Rotation-aligned crop</strong> — rotate extracted patch by −yaw so vehicle always faces the same canonical direction <span class="tag tag-medium">Medium effort</span></td>
+          <td>An axis-aligned crop of a vehicle facing northeast looks completely different from one facing west at the same speed. Alignment removes heading as a source of variability the model otherwise has to learn to be invariant to.</td>
+        </tr>
+        <tr>
+          <td>10</td>
+          <td><strong>Fixed-reference crop</strong> — center all T crops on the <em>last frame's</em> vehicle position instead of each frame's own position <span class="tag tag-high">High impact</span></td>
+          <td>Currently the vehicle is always centered in every crop, hiding its displacement. With fixed reference the vehicle appears offset in earlier frames by exactly how far it moved — the crop stack becomes a direct visual encoding of the trajectory.</td>
+        </tr>
+        <tr>
+          <td>11</td>
+          <td><strong>Multi-scale crop</strong> — save two crops per frame: 10 m×10 m for vehicle detail and 20 m×20 m for road context, both at 64×64 <span class="tag tag-medium">Medium effort</span></td>
+          <td>A single scale trades off between object detail and scene context. Two scales let the model use both simultaneously at no extra data collection cost.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Box Parameters</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Change</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>12</td>
+          <td><strong>Normalize box params</strong> <code>[x, y, z, l, w, h, yaw]</code> — per-feature mean/std from training set, saved in checkpoint <span class="tag tag-low">Low effort</span></td>
+          <td>x/y range ±50 m, yaw is ±π, height is ~1–2 m. Without normalization the large-scale features dominate the linear projection and effectively mute the smaller-scale features. Normalization preserves all relative information — distance info is not lost, just rescaled.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ================================================================== -->
+  <section>
+    <h2>2. Model Architecture</h2>
+
+    <h3>Encoders</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Change</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>13</td>
+          <td><strong>Replace BEVEncoder with ResNet18 blocks</strong> (no pretrained weights — train from scratch) <span class="tag tag-medium">Medium effort</span></td>
+          <td>ResNet skip connections help gradients flow through a deeper network. The current 4-layer CNN has no skip connections so gradients decay quickly. A ResNet18 backbone gives better representational capacity at similar inference cost. Pretrained weights are NOT used because the BEV channel distribution is very different from RGB ImageNet images.</td>
+        </tr>
+        <tr>
+          <td>14</td>
+          <td><strong>Replace CropEncoder with EfficientNet-B0 or MobileNetV2</strong> (pretrained, first conv layer replaced for BEV channels) <span class="tag tag-medium">Medium effort</span></td>
+          <td>The 64×64 crop is a localized object view close enough to an "image" that ImageNet spatial features (edge detectors, shape detectors) partially transfer. Pretrained weights give a better starting point than random init, which matters significantly on a small dataset.</td>
+        </tr>
+        <tr>
+          <td>15</td>
+          <td><strong>Add Dropout</strong> (0.1–0.2 after each block in both encoders) <span class="tag tag-low">Low effort</span></td>
+          <td>With only ~5 vehicle instances (~165 training windows) the model can easily memorize the training set. Dropout forces redundant representations and is disabled at eval time — zero inference cost.</td>
+        </tr>
+        <tr>
+          <td>16</td>
+          <td><strong>Add BatchNorm</strong> after each conv layer <span class="tag tag-low">Low effort</span></td>
+          <td>Normalizes activations during training, stabilizes gradient magnitudes, and reduces sensitivity to learning rate — especially important when input channel scales vary across BEV channels.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Temporal Aggregation</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Change</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>17</td>
+          <td><strong>Replace GRU with a small Transformer encoder</strong> — 2 layers, 4 heads, on the (T, 416) sequence <span class="tag tag-medium">Medium effort</span></td>
+          <td>GRU is sequential and compresses earlier frames into a fixed hidden state, losing fine-grained early temporal information. Transformer self-attention lets every timestep directly attend to every other. For T ≤ 7 this is equally fast at inference and more expressive.</td>
+        </tr>
+        <tr>
+          <td>18</td>
+          <td><strong>Add positional encoding</strong> to the Transformer input sequence <span class="tag tag-low">Trivial</span></td>
+          <td>Without positional encoding the Transformer is permutation-invariant — it cannot distinguish frame t from frame t+1. Temporal ordering is critical for velocity since direction depends on which frame comes first.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Training Improvements</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Change</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>19</td>
+          <td><strong>Add learning rate scheduler</strong> — cosine decay or ReduceLROnPlateau <span class="tag tag-low">Low effort</span></td>
+          <td>A fixed LR throughout training tends to oscillate near the optimum rather than converging smoothly. Decay improves final accuracy without any architecture change.</td>
+        </tr>
+        <tr>
+          <td>20</td>
+          <td><strong>Add gradient clipping</strong> — <code>torch.nn.utils.clip_grad_norm_</code> <span class="tag tag-low">Trivial</span></td>
+          <td>GRU and Transformer both suffer from exploding gradients on small datasets. Clipping prevents single bad batches from blowing up the weights and destabilizing training.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ================================================================== -->
+  <section>
+    <h2>3. Additional Inputs</h2>
+
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Change</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>21</td>
+          <td><strong>Real Δt between frames</strong> — from <code>timestamp</code> field in metadata (microseconds → seconds) <span class="tag tag-low">Low effort</span></td>
+          <td>nuScenes keyframes are nominally 0.5 s apart but this can vary slightly. Using real Δt makes any position-derivative computation exact rather than approximate, and gives the model explicit temporal scale information.</td>
+        </tr>
+        <tr>
+          <td>22</td>
+          <td><strong>Explicit velocity delta features</strong> — Δx/Δt, Δy/Δt computed from consecutive box positions in each window <span class="tag tag-low">Low effort</span></td>
+          <td>Velocity is by definition position derivative. On a small dataset the model may struggle to discover this implicitly from raw positions. Providing it directly removes that burden and gives the GRU/Transformer a strong prior to build on. Most useful if box params are not yet well normalized.</td>
+        </tr>
+        <tr>
+          <td>23</td>
+          <td><strong>Distance-to-ego as an explicit feature</strong> — already stored in metadata as <code>distance_to_ego</code> <span class="tag tag-low">Trivial</span></td>
+          <td>Distance affects how many LiDAR points hit the vehicle (BEV quality degrades at range) and is a useful confidence signal. The model currently has no direct signal about how reliable the BEV representation is for a given sample.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ================================================================== -->
+  <section>
+    <h2>Suggested Implementation Order</h2>
+    <div class="priority-section">
+      <ol>
+        <li><strong>#6</strong> — Ego-motion compensation → biggest impact on temporal BEV signal quality</li>
+        <li><strong>#10</strong> — Fixed-reference crop → directly encodes vehicle trajectory in the crop stack</li>
+        <li><strong>#9</strong> — Rotation-aligned crop → removes heading variability</li>
+        <li><strong>#12</strong> — Normalize box params → fixes scale imbalance in linear projection</li>
+        <li><strong>#1–4</strong> — New BEV channels (intensity, min z, height spread, z-filter) → richer per-frame representation</li>
+        <li><strong>#8</strong> — Increase crop window to 16 m → fix upsampling, add context</li>
+        <li><strong>#17–18</strong> — Transformer encoder + positional encoding → better temporal reasoning</li>
+        <li><strong>#13–14</strong> — ResNet18 BEV encoder + EfficientNet crop encoder → better spatial features</li>
+        <li><strong>#15–16</strong> — Dropout + BatchNorm → regularization on small dataset</li>
+        <li><strong>#19–20</strong> — LR scheduler + gradient clipping → training stability</li>
+        <li><strong>#21–23</strong> — Additional inputs (Δt, Δx/Δt, distance) → explicit informative signals</li>
+        <li><strong>#5</strong> — Per-channel BEV normalization → prerequisite for clean CNN training</li>
+        <li><strong>#7</strong> — LiDAR sweep accumulation → densest possible BEV, most involved change</li>
+        <li><strong>#11</strong> — Multi-scale crop → optional, adds model complexity</li>
+      </ol>
+    </div>
+  </section>
+
+
+  <!-- ================================================================== -->
+  <section>
+    <h2>4. Lightweight Requirement — What to Keep, Change, or Drop</h2>
+
+    <div class="bottleneck-note">
+      <strong>The real bottleneck is the BEVEncoder running on 500×500 frames, T times per inference call.</strong>
+      At T=3 you encode three 500×500 images per forward pass. Everything else — crop encoder (64×64), GRU/Transformer on a (T,&nbsp;416) vector, and the head — is negligible in comparison.
+      Any improvement that adds compute to the BEV encoder path needs to be carefully justified.
+    </div>
+
+    <div class="lw-grid">
+
+      <!-- CONFLICTS -->
+      <div class="lw-card conflict">
+        <h4>Conflicts with Lightweight — Reconsider</h4>
+        <ul>
+          <li>
+            <span class="ref">#13</span> <strong>ResNet18 for BEV encoder</strong> —
+            ResNet18 is heavier than the current 4-layer CNN. Motivated by gradient flow, not speed.
+            Wrong direction for a lightweight target.
+          </li>
+          <li>
+            <span class="ref">#14</span> <strong>EfficientNet-B0 for crop encoder</strong> —
+            ~5 M parameters on a 64×64 input. The current small CNN is already fast enough here;
+            a pretrained heavy backbone adds latency with marginal gain on such a small spatial input.
+          </li>
+          <li>
+            <span class="ref">#11</span> <strong>Multi-scale crop</strong> —
+            Doubles the crop encoder cost (two crops per frame). Not worth it if inference speed is a hard constraint.
+          </li>
+          <li>
+            <span class="ref">T&nbsp;increase</span> <strong>Large T values</strong> —
+            BEV encoder runs T times, so cost scales linearly. T=3→7 is a 2.3× slowdown from BEV encoding alone.
+            Measure latency at each T before committing.
+          </li>
+        </ul>
+      </div>
+
+      <!-- CHANGES -->
+      <div class="lw-card change">
+        <h4>Revised Alternatives</h4>
+        <ul>
+          <li>
+            <span class="ref">#13 revised</span> <strong>Depthwise separable conv blocks</strong>
+            (MobileNet-style) for BEV encoder — same depth as current but 8–9× fewer multiply-adds per layer.
+            Add skip connections and BatchNorm without the ResNet18 weight cost.
+          </li>
+          <li>
+            <span class="ref">#14 revised</span> <strong>Keep current lightweight crop CNN</strong>,
+            add BatchNorm and Dropout only. No pretrained backbone needed for 64×64 inputs.
+          </li>
+          <li>
+            <span class="ref">New</span> <strong>Halve BEV resolution to 250×250</strong>
+            (0.4 m/px instead of 0.2 m/px, same 100 m range) — 4× fewer pixels for the CNN,
+            minimal accuracy loss for a velocity regression task that doesn't require sub-20 cm spatial precision.
+          </li>
+          <li>
+            <span class="ref">#11 drop</span> <strong>Drop multi-scale crop entirely</strong>
+            in the lightweight setting. Single 16 m crop is sufficient.
+          </li>
+        </ul>
+      </div>
+
+      <!-- FREE AT INFERENCE -->
+      <div class="lw-card free">
+        <h4>Zero Inference Cost — Keep All of These</h4>
+        <p style="font-size:0.82rem; color:#555; margin-bottom:0.5rem;">
+          These all happen in <code>save_bev.py</code> at data-generation time (offline preprocessing).
+          They make the input representation richer with no inference overhead.
+        </p>
+        <ul>
+          <li><span class="ref">#6</span> Ego-motion compensation</li>
+          <li><span class="ref">#10</span> Fixed-reference crop</li>
+          <li><span class="ref">#9</span> Rotation-aligned crop</li>
+          <li><span class="ref">#1</span> Intensity channel</li>
+          <li><span class="ref">#2</span> Min height channel</li>
+          <li><span class="ref">#3</span> Height spread channel</li>
+          <li><span class="ref">#4</span> Z-range filtering</li>
+          <li><span class="ref">#8</span> Larger crop window (10 m → 16 m)</li>
+          <li><span class="ref">#7</span> LiDAR sweep accumulation</li>
+          <li><span class="ref">#5</span> Per-channel BEV normalization (stats stored in checkpoint)</li>
+        </ul>
+      </div>
+
+      <!-- KEEP AS-IS -->
+      <div class="lw-card keep">
+        <h4>Keep As-Is — Negligible Inference Cost</h4>
+        <ul>
+          <li><span class="ref">#12</span> Normalize box params — one linear layer, trivial</li>
+          <li><span class="ref">#15</span> Dropout — disabled at eval, zero inference cost</li>
+          <li><span class="ref">#16</span> BatchNorm — trivial at inference</li>
+          <li><span class="ref">#17–18</span> Transformer + positional encoding — for T ≤ 7, fully parallelizable and not the bottleneck</li>
+          <li><span class="ref">#19</span> LR scheduler — training only, no inference impact</li>
+          <li><span class="ref">#20</span> Gradient clipping — training only, no inference impact</li>
+          <li><span class="ref">#21</span> Real Δt — one scalar per frame, trivial</li>
+          <li><span class="ref">#22</span> Explicit Δx/Δt, Δy/Δt — two scalars per frame, trivial</li>
+          <li><span class="ref">#23</span> Distance-to-ego — one scalar per sample, trivial</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <h3>Revised Implementation Order (Lightweight + Accurate)</h3>
+    <table class="revised-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Change</th>
+          <th>Replaces / Notes</th>
+          <th>Inference cost change</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td>All <code>save_bev.py</code> improvements: ego-motion comp, fixed-reference crop, rotation-aligned crop, new BEV channels, larger crop window (#1–10)</td>
+          <td>No model change needed</td>
+          <td><strong style="color:#27ae60">Zero</strong></td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>Normalize box params + BEV channels (#5, #12)</td>
+          <td>—</td>
+          <td><strong style="color:#27ae60">Zero</strong></td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td>Transformer encoder + positional encoding (#17, #18)</td>
+          <td>Replaces GRU</td>
+          <td><strong style="color:#27ae60">Negligible</strong></td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td>Depthwise separable BEV encoder with skip connections (revised #13)</td>
+          <td>Replaces ResNet18 proposal — lighter than current CNN</td>
+          <td><strong style="color:#27ae60">Faster than current</strong></td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td>BatchNorm + Dropout for both encoders (#15, #16)</td>
+          <td>—</td>
+          <td><strong style="color:#27ae60">Negligible</strong></td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td>LR scheduler + gradient clipping (#19, #20)</td>
+          <td>Training only</td>
+          <td><strong style="color:#27ae60">Zero</strong></td>
+        </tr>
+        <tr>
+          <td>7</td>
+          <td>Additional inputs: Δt, Δx/Δt, distance (#21–23)</td>
+          <td>—</td>
+          <td><strong style="color:#27ae60">Negligible</strong></td>
+        </tr>
+        <tr>
+          <td>8</td>
+          <td>BEV resolution reduction: 500×500 → 250×250 (new)</td>
+          <td>Speed/accuracy tradeoff knob — test empirically</td>
+          <td><strong style="color:#27ae60">4× faster BEV encode</strong></td>
+        </tr>
+        <tr>
+          <td>9</td>
+          <td>T ablation study (T = 3, 4, 5, 7) — measure latency at each</td>
+          <td>Choose T based on latency budget</td>
+          <td>Linear in T</td>
+        </tr>
+        <tr>
+          <td>10</td>
+          <td>LiDAR sweep accumulation (#7)</td>
+          <td>Offline only — no inference cost</td>
+          <td><strong style="color:#27ae60">Zero</strong></td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td style="color:#c0392b;">ResNet18 BEV encoder (#13 original)</td>
+          <td style="color:#c0392b;">Dropped — use depthwise separable blocks instead</td>
+          <td style="color:#c0392b;">Would have been slower</td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td style="color:#c0392b;">EfficientNet crop encoder (#14)</td>
+          <td style="color:#c0392b;">Dropped — keep lightweight custom CNN</td>
+          <td style="color:#c0392b;">Would have been slower</td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td style="color:#c0392b;">Multi-scale crop (#11)</td>
+          <td style="color:#c0392b;">Dropped — doubles crop encoder cost</td>
+          <td style="color:#c0392b;">Would have been 2× crop cost</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p style="font-size:0.82rem; color:#555; margin-top:0.9rem; line-height:1.6;">
+      <strong>Mental model:</strong> make the <em>data representation</em> as rich as possible (offline, in <code>save_bev.py</code>)
+      and keep the <em>model</em> as lean as possible (inference). The biggest wins with zero inference cost
+      are ego-motion compensation (#6) and fixed-reference crop (#10) — do these first.
+    </p>
+  </section>
+
+</body>
+</html>
