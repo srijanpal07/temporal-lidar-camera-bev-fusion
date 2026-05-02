@@ -28,12 +28,14 @@ git clone https://github.com/Jackbaude/csci5527_final_project.git
 cd csci5527_final_project
 ```
 
-### 2. Create and activate a conda environment
+### 2. Select the Python version
 
 ```bash
-conda create -n csci5527 python=3.10 -y
-conda activate csci5527
+pyenv install -s 3.12.11
+pyenv local 3.12.11
 ```
+
+If you do not use `pyenv`, make sure `python3 --version` is `3.12.x`.
 
 ### 3. Run the setup script
 
@@ -42,9 +44,17 @@ bash setup.sh
 ```
 
 This will:
+- Create a project-local virtual environment in `.venv/` if one is not already active
+- Upgrade `pip`, `setuptools`, and `wheel` inside that environment
 - Install all Python dependencies from `requirements.txt`
 - Prompt for your nuScenes account credentials and attempt to download the dataset automatically
 - Extract the nuScenes mini dataset into `datasets/raw/`
+
+After setup, activate the environment with:
+
+```bash
+source .venv/bin/activate
+```
 
 > **Note:** Python dependencies are always installed first. If the automated download fails for any reason, the script will print clear instructions and exit cleanly — your environment will still be fully set up.
 
@@ -90,6 +100,35 @@ See [datasets/README.md](datasets/README.md) for full details.
 6. train.py           → train the model, saves checkpoints/best_model.pt
 7. infer.py           → run inference, saves results/predictions.json
 ```
+
+## Camera-Only Vehicle Detection
+
+There is now a separate **camera-only** detection baseline for predicting **2D vehicle bounding boxes from video frames**, with **nuScenes/LiDAR-derived annotations used only as ground truth**.
+
+Current setup:
+- Input: temporal RGB clips from the six nuScenes cameras
+- Supervision: projected vehicle boxes from nuScenes annotations
+- Auxiliary target: ego-to-vehicle distance in metres derived from the same ground-truth annotations
+- Split: last 2 scenes for validation, remaining scenes for training
+
+Train the detector:
+
+```bash
+python scripts/train_detector.py --config configs/detect.yaml
+```
+
+Evaluate on the validation split:
+
+```bash
+python scripts/eval_detector.py --checkpoint outputs/detection/checkpoints/best_detector.pt
+```
+
+Outputs:
+- `outputs/detection/checkpoints/best_detector.pt`
+- `outputs/detection/plots/detector_loss.png`
+- `outputs/detection/results/detector_eval.json`
+
+This detector does **not** use LiDAR as input. LiDAR/nuScenes data is only used to generate the training targets.
 
 ---
 

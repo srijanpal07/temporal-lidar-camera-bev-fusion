@@ -1,0 +1,46 @@
+data:
+  dataroot: datasets/raw
+  version: v1.0-mini
+  cameras:
+    - CAM_FRONT
+    - CAM_FRONT_LEFT
+    - CAM_FRONT_RIGHT
+    - CAM_BACK
+    - CAM_BACK_LEFT
+    - CAM_BACK_RIGHT
+  clip_offsets: [-1, 0, 1]
+  image_size: [512, 288]
+  max_distance: 60.0
+
+model:
+  base_channels: 32
+
+training:
+  batch_size: 4
+  epochs: 40
+  lr: 2.0e-4
+  min_lr: 1.0e-6
+  weight_decay: 5.0e-5
+  output_stride: 4
+  max_boxes: 64
+  val_scene_count: 2
+  min_box_size: 10
+  nms_iou_thresh: 0.45
+  num_workers: 0
+  amp: true
+  seed: 7
+  grad_clip_norm: 5.0
+  log_interval: 25
+  loss_weights:
+    heatmap_weight: 1.0
+    size_weight: 0.25
+    offset_weight: 1.0
+    distance_weight: 0.3
+    regression_loss: smooth_l1
+    smooth_l1_beta: 1.0
+    empty_heatmap_normalizer: 256.0
+
+output:
+  ckpt_dir: outputs/detection/checkpoints
+  plots_dir: outputs/detection/plots
+  results_dir: outputs/detection/results

@@ -1,7 +1,9 @@
-nuscenes-devkit==1.1.11
-numpy==1.24.4
+nuscenes-devkit==1.2.0
+# NumPy 1.24.x predates Python 3.12 wheels and forces a source build.
+numpy==1.26.4
 Pillow==11.3.0
 pyquaternion==0.9.9
 rerun-sdk==0.22.1
+torch>=2.7,<3
 pyyaml>=6.0
 matplotlib>=3.7

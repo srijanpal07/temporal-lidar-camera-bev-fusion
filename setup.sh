@@ -1,9 +1,40 @@
 #!/bin/bash
 
+set -u
+
 DATASET_DIR="datasets/raw"
+VENV_DIR=".venv"
+
+if [ -n "${VIRTUAL_ENV:-}" ]; then
+    PYTHON_BIN="python"
+    PIP_BIN="python -m pip"
+    echo "=== Using active virtual environment: $VIRTUAL_ENV ==="
+else
+    if [ ! -d "$VENV_DIR" ]; then
+        echo "=== Creating project virtual environment at $VENV_DIR ==="
+        python3 -m venv "$VENV_DIR" || {
+            echo "Failed to create virtual environment."
+            exit 1
+        }
+    fi
+    PYTHON_BIN="$VENV_DIR/bin/python"
+    PIP_BIN="$VENV_DIR/bin/python -m pip"
+    echo "=== Using project virtual environment: $VENV_DIR ==="
+    echo "Activate it later with: source $VENV_DIR/bin/activate"
+fi
 
 echo "=== Installing Python dependencies ==="
-pip install -r requirements.txt
+if ! $PIP_BIN install --upgrade pip setuptools wheel; then
+    echo ""
+    echo "Bootstrapping pip/setuptools/wheel failed."
+    exit 1
+fi
+
+if ! $PIP_BIN install -r requirements.txt; then
+    echo ""
+    echo "Dependency installation failed."
+    exit 1
+fi
 echo ""
 
 echo "=== Downloading nuScenes Mini Dataset ==="
@@ -21,7 +52,7 @@ echo "Logging in..."
 TOKEN=$(curl -s -X POST "https://o9k5xn5546.execute-api.us-east-1.amazonaws.com/v1/users/password/login" \
     -H "Content-Type: application/json" \
     -d "{\"email\": \"$NUSCENES_EMAIL\", \"password\": \"$NUSCENES_PASSWORD\"}" \
-    | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('token',''))" 2>/dev/null)
+    | "$PYTHON_BIN" -c "import sys,json; d=json.load(sys.stdin); print(d.get('token',''))" 2>/dev/null)
 
 if [ -z "$TOKEN" ]; then
     echo "Login failed — could not retrieve auth token."
@@ -33,7 +64,7 @@ if [ "$DOWNLOAD_FAILED" -eq 0 ]; then
     DOWNLOAD_URL=$(curl -s -X GET \
         "https://o9k5xn5546.execute-api.us-east-1.amazonaws.com/v1/archives/nuscenes_mini" \
         -H "Authorization: Bearer $TOKEN" \
-        | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('url',''))" 2>/dev/null)
+        | "$PYTHON_BIN" -c "import sys,json; d=json.load(sys.stdin); print(d.get('url',''))" 2>/dev/null)
 
     if [ -z "$DOWNLOAD_URL" ]; then
         echo "Failed to get download URL."

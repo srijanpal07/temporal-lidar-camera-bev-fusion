@@ -4,3 +4,4 @@ datasets/bev_data/
 __pycache__/
 *.pyc
 .env
+.venv/

@@ -9,6 +9,8 @@ scripts/
 ├── visualize.py       # Rerun 3D visualizer
 ├── save_bev.py        # Generate BEV training data
 ├── check_bev.py       # Verify save_bev.py output
+├── train_detector.py  # Train camera-only vehicle detector
+├── eval_detector.py   # Evaluate camera-only vehicle detector
 ├── train.py           # Train the velocity prediction model
 └── infer.py           # Run inference and save predictions
 ```
@@ -25,6 +27,66 @@ scripts/
 5. check_bev.py       → verify the saved data is correct
 6. train.py           → train the model, saves checkpoints/best_model.pt
 7. infer.py           → run inference on val set, saves results/predictions.json
+```
+
+---
+
+## `train_detector.py` — Camera-only vehicle box detector
+
+Trains a dense detector on **RGB frames only**. The model sees temporal camera clips and predicts **2D vehicle bounding boxes**. Ground truth comes from nuScenes annotations projected into the camera image; LiDAR is **not** used as model input.
+
+The current config uses:
+- `CAM_FRONT`
+- `CAM_FRONT_LEFT`
+- `CAM_FRONT_RIGHT`
+- `CAM_BACK`
+- `CAM_BACK_LEFT`
+- `CAM_BACK_RIGHT`
+
+and resizes each image to `512×288`.
+
+```bash
+python scripts/train_detector.py --config configs/detect.yaml
+```
+
+Outputs:
+- `outputs/detection/checkpoints/best_detector.pt`
+- `outputs/detection/plots/detector_loss.png`
+
+### Config keys (`configs/detect.yaml`)
+
+| Key | Description |
+|---|---|
+| `data.dataroot` | nuScenes dataset root |
+| `data.cameras` | Camera streams used as RGB-only inputs |
+| `data.image_size` | Resized input image size |
+| `training.batch_size` | Batch size |
+| `training.epochs` | Number of epochs |
+| `training.lr` | Adam learning rate |
+| `data.max_distance` | Optional maximum ego-to-object target distance in metres |
+| `training.output_stride` | Output grid stride in pixels |
+| `training.val_scene_count` | Number of held-out scenes for validation |
+| `training.min_box_size` | Small-box filter in resized pixels |
+
+---
+
+## `eval_detector.py` — Detector evaluation
+
+Runs the trained camera-only detector on the validation split and computes:
+- precision
+- recall
+- matched mean IoU
+- center error in pixels
+- distance MAE in metres
+
+```bash
+python scripts/eval_detector.py --checkpoint outputs/detection/checkpoints/best_detector.pt
+```
+
+Results are saved to:
+
+```bash
+outputs/detection/results/detector_eval.json
 ```
 
 ---

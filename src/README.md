@@ -5,7 +5,10 @@ Python package containing the dataset class and model definition used by `script
 ```
 src/
 ├── __init__.py
+├── bev.py       # Shared BEV helpers
 ├── dataset.py   # BEVVelocityDataset — temporal sliding-window PyTorch dataset
+├── detection_dataset.py  # CameraVehicleDetectionDataset — RGB-only vehicle detection
+├── detection_model.py    # CameraBoxDetector — dense 2D detector + distance head
 ├── model.py     # TemporalVelocityPredictor — BEV encoder + GRU velocity predictor
 └── utils.py     # Shared helper utilities
 ```
@@ -86,3 +89,26 @@ Outputs are in **normalized label space**. Use `label_mean` and `label_std` from
 ```python
 pred_ms = pred * label_std + label_mean
 ```
+
+---
+
+## Camera-only detection modules
+
+### `detection_dataset.py` — `CameraVehicleDetectionDataset`
+
+Builds a detection dataset from **camera frames only**. Each sample is a temporal RGB clip from one configured camera. Ground-truth 2D boxes are created by projecting nuScenes 3D vehicle annotations into the image plane.
+
+Each dataset item returns:
+- `image` — `(T*3, H, W)` temporal RGB tensor
+- dense training targets for objectness, center offsets, box size, and distance
+- padded GT boxes for evaluation
+
+### `detection_model.py` — `CameraBoxDetector`
+
+Dense detector that predicts:
+- objectness per grid cell
+- center offsets within the cell
+- 2D box width and height
+- distance to the detected vehicle
+
+`decode_detections(...)` converts model outputs into scored 2D boxes and distances for evaluation.
