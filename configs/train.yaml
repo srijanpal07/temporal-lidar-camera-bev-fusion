@@ -1,19 +1,28 @@
 data:
-  data_dir: datasets/bev_data_baseline
-  meta_path: datasets/bev_data_baseline/metadata.json
+  data_dir: datasets/bev_data
+  meta_path: datasets/bev_data/metadata.json
+  nuscenes_version: full   # 'mini' or 'full' — selects the official nuScenes scene split
 
 training:
-  seed: 552701       # CSCI 5527: Version 01
-  T: 3               # temporal window length (number of consecutive frames)
+  seed: 552702       # CSCI 5527: Version 01
+  T: 5               # temporal window length (number of consecutive frames)
   batch_size: 10
-  epochs: 50
+  epochs: 20
   lr: 1.0e-4
   weight_decay: 0.0
-  val_last_n: 5     # last N frames of every scene held out for validation
+  split_mode: scene  # 'scene' (official nuScenes splits) or 'temporal' (last N frames per scene)
+  val_last_n: 5      # only used when split_mode: temporal
+  scheduler: cosine  # 'cosine' (CosineAnnealingLR) or 'plateau' (ReduceLROnPlateau)
+  grad_clip: 1.0     # max gradient norm; set to 0 to disable
 
 model:
   hidden_size: 256
   box_dim: 7
+  dropout: 0.1
+  bev_encoder: lightweight # 'lightweight' (DS-block CNN) | 'resnet18'
+  crop_encoder: efficientnet  # 'lightweight' (3-layer CNN)  | 'efficientnet' (pretrained EfficientNet-B0)
+  bev_channels: 22   # 6 scalar (#1-4) + 16 height bins (#26); must match save_bev.py BEV_N_CHANNELS
+  crop_channels: 22  # crops are extracted from the BEV so channel count is identical
 
 output:
   ckpt_dir:    outputs/checkpoints

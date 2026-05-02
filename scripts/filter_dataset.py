@@ -29,20 +29,31 @@ Dataset must be present at:
     <project_root>/datasets/raw/  (version v1.0-mini)
 """
 
+import argparse
+import csv
 import os
 import numpy as np
 from nuscenes.nuscenes import NuScenes
 from nuscenes.utils.geometry_utils import BoxVisibility, box_in_image
 
-DATAROOT = os.path.join(os.path.dirname(os.path.dirname(__file__)), "datasets", "raw")
+DATASETS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "datasets")
 
-nusc = NuScenes(version='v1.0-mini',
-                dataroot=DATAROOT,
-                verbose=False)
+CONFIGS = {
+    "mini": {"dataroot": os.path.join(DATASETS_DIR, "raw"),      "version": "v1.0-mini"},
+    "full": {"dataroot": os.path.join(DATASETS_DIR, "raw_full"), "version": "v1.0-trainval"},
+}
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--version", choices=["mini", "full"], default="full",
+                    help="Dataset version to filter (default: full)")
+args = parser.parse_args()
+
+cfg  = CONFIGS[args.version]
+nusc = NuScenes(version=cfg["version"], dataroot=cfg["dataroot"], verbose=False)
 
 FRONT_CAMERAS = ['CAM_FRONT', 'CAM_FRONT_LEFT', 'CAM_FRONT_RIGHT']
 MIN_SPEED     = 0.5   # m/s — below this is considered stationary
-MIN_FRAMES    = 40    # instance must appear in at least this many frames
+MIN_FRAMES    = 39    # instance must appear in at least this many frames
 MAX_DIST      = 50.0  # metres — instance must be within this range in every frame
 
 def get_front_visible_car_tokens(nusc, sample):
@@ -172,3 +183,16 @@ for scene in nusc.scene:
         qualifying.append({'scene': scene['name'], **r})
 
 print(f"\nTotal qualifying instances: {len(qualifying)}")
+
+csv_path = os.path.join(DATASETS_DIR, f"filtered_{args.version}.csv")
+with open(csv_path, "w", newline="") as f:
+    writer = csv.DictWriter(f, fieldnames=["scene", "instance_token", "avg_speed_mps", "num_frames"])
+    writer.writeheader()
+    for q in qualifying:
+        writer.writerow({
+            "scene":          q["scene"],
+            "instance_token": q["instance_token"],
+            "avg_speed_mps":  q["avg_speed_mps"],
+            "num_frames":     q["num_frames"],
+        })
+print(f"Saved → {csv_path}")

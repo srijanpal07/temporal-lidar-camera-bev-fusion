@@ -2,8 +2,8 @@
 Sanity-checks the output of save_bev.py.
 
 Verifies for every metadata entry:
-  - full_bev, crop, and label .npy files exist
-  - array shapes are correct  : (3,500,500), (3,64,64), (2,)
+  - full_bev, crop, crops_context, and label .npy files exist
+  - array shapes are correct  : (3,500,500), (3,64,64), (3,64,64), (2,)
   - array dtypes are float32
   - BEV channels are finite and non-negative where expected
   - label [vx, vy] matches velocity_gt in metadata
@@ -14,7 +14,7 @@ Prints a summary and flags any issues found.
 
 Usage:
     python scripts/check_bev.py
-    python scripts/check_bev.py --data datasets/bev_data_baseline
+    python scripts/check_bev.py --data datasets/bev_data
 """
 
 import argparse
@@ -25,8 +25,8 @@ import numpy as np
 
 def main():
     parser = argparse.ArgumentParser(description="Sanity-check save_bev.py output")
-    parser.add_argument('--data', default=os.path.join('datasets', 'bev_data_baseline'),
-                        help="Root bev_data directory (default: datasets/bev_data_baseline).")
+    parser.add_argument('--data', default=os.path.join('datasets', 'bev_data'),
+                        help="Root bev_data directory (default: datasets/bev_data).")
     args = parser.parse_args()
 
     meta_path = os.path.join(args.data, 'metadata.json')
@@ -53,28 +53,30 @@ def main():
         fname    = m['fname']
         is_valid = m['is_valid']
 
-        bev_path   = os.path.join(args.data, 'full_bevs', f"{fname}.npy")
-        crop_path  = os.path.join(args.data, 'crops',     f"{fname}.npy")
-        label_path = os.path.join(args.data, 'labels',    f"{fname}.npy")
+        bev_path     = os.path.join(args.data, 'full_bevs',     f"{fname}.npy")
+        crop_path    = os.path.join(args.data, 'crops',         f"{fname}.npy")
+        crop_ctx_path= os.path.join(args.data, 'crops_context', f"{fname}.npy")
+        label_path   = os.path.join(args.data, 'labels',        f"{fname}.npy")
 
         if not is_valid:
             # Arrays should NOT exist for invalid frames
-            for path in [bev_path, crop_path, label_path]:
+            for path in [bev_path, crop_path, crop_ctx_path, label_path]:
                 if os.path.exists(path):
                     issues.append(f"{fname}: is_valid=False but file exists: {path}")
             skipped += 1
             continue
 
         # --- File existence ---
-        for path in [bev_path, crop_path, label_path]:
+        for path in [bev_path, crop_path, crop_ctx_path, label_path]:
             if not os.path.exists(path):
                 issues.append(f"{fname}: missing file {path}")
                 continue
 
         try:
-            bev   = np.load(bev_path)
-            crop  = np.load(crop_path)
-            label = np.load(label_path)
+            bev      = np.load(bev_path)
+            crop     = np.load(crop_path)
+            crop_ctx = np.load(crop_ctx_path)
+            label    = np.load(label_path)
         except Exception as e:
             issues.append(f"{fname}: failed to load arrays — {e}")
             continue
@@ -84,11 +86,13 @@ def main():
             issues.append(f"{fname}: full_bev shape {bev.shape} != (3,500,500)")
         if crop.shape != (3, 64, 64):
             issues.append(f"{fname}: crop shape {crop.shape} != (3,64,64)")
+        if crop_ctx.shape != (3, 64, 64):
+            issues.append(f"{fname}: crops_context shape {crop_ctx.shape} != (3,64,64)")
         if label.shape != (2,):
             issues.append(f"{fname}: label shape {label.shape} != (2,)")
 
         # --- Dtypes ---
-        for arr, name in [(bev, 'bev'), (crop, 'crop'), (label, 'label')]:
+        for arr, name in [(bev, 'bev'), (crop, 'crop'), (crop_ctx, 'crops_context'), (label, 'label')]:
             if arr.dtype != np.float32:
                 issues.append(f"{fname}: {name} dtype {arr.dtype} != float32")
 
@@ -106,9 +110,9 @@ def main():
             issues.append(f"{fname}: label {label} != metadata velocity_gt {meta_vel}")
 
         # --- BEV pixel bounds ---
-        row, col = m['box_3d']['center_bev_px']
+        row, col = m['box_3d']['vehicle_bev_px']
         if not (0 <= row < 500 and 0 <= col < 500):
-            issues.append(f"{fname}: center_bev_px ({row},{col}) out of bounds")
+            issues.append(f"{fname}: vehicle_bev_px ({row},{col}) out of bounds")
 
         valid_count += 1
 
@@ -133,12 +137,14 @@ def main():
         print(f"  dist      : min={min(dists):.1f}   max={max(dists):.1f}   mean={np.mean(dists):.1f} m")
 
         # Sample one frame and print its array info
-        sample_m    = next(m for m in metadata if m['is_valid'])
-        sample_bev  = np.load(os.path.join(args.data, 'full_bevs', f"{sample_m['fname']}.npy"))
-        sample_crop = np.load(os.path.join(args.data, 'crops',     f"{sample_m['fname']}.npy"))
+        sample_m       = next(m for m in metadata if m['is_valid'])
+        sample_bev     = np.load(os.path.join(args.data, 'full_bevs',     f"{sample_m['fname']}.npy"))
+        sample_crop    = np.load(os.path.join(args.data, 'crops',         f"{sample_m['fname']}.npy"))
+        sample_crop_ctx= np.load(os.path.join(args.data, 'crops_context', f"{sample_m['fname']}.npy"))
         print(f"\n--- Sample frame: {sample_m['fname']} ---")
-        print(f"  full_bev  shape={sample_bev.shape}  min={sample_bev.min():.3f}  max={sample_bev.max():.3f}")
-        print(f"  crop      shape={sample_crop.shape}  min={sample_crop.min():.3f}  max={sample_crop.max():.3f}")
+        print(f"  full_bev      shape={sample_bev.shape}  min={sample_bev.min():.3f}  max={sample_bev.max():.3f}")
+        print(f"  crop (fine)   shape={sample_crop.shape}  min={sample_crop.min():.3f}  max={sample_crop.max():.3f}")
+        print(f"  crop (ctx)    shape={sample_crop_ctx.shape}  min={sample_crop_ctx.min():.3f}  max={sample_crop_ctx.max():.3f}")
         print(f"  label     {np.load(os.path.join(args.data, 'labels', sample_m['fname'] + '.npy'))}")
         print(f"  speed_gt  {sample_m['speed_gt']:.2f} m/s  dist={sample_m['distance_to_ego']:.1f} m")
 

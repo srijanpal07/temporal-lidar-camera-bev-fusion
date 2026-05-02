@@ -1,16 +1,17 @@
 # Scripts
 
-All scripts are run from the **project root directory**, not from inside `scripts/`.
+All scripts are run from the **project root**, not from inside `scripts/`.
 
 ```
 scripts/
-├── check_dataset.py   # Verify raw nuScenes dataset
-├── filter_dataset.py  # Find qualifying vehicle instances
-├── visualize.py       # Rerun 3D visualizer
-├── save_bev.py        # Generate BEV training data
-├── check_bev.py       # Verify save_bev.py output
-├── train.py           # Train the velocity prediction model
-└── infer.py           # Run inference and save predictions
+├── prepare_dataset.py  # Merge extracted blob directories into devkit-compatible layout
+├── check_dataset.py    # Verify raw nuScenes dataset
+├── filter_dataset.py   # Find qualifying vehicle instances; write filtered CSV
+├── visualize.py        # Rerun 3D visualizer
+├── save_bev.py         # Generate BEV training data (single instance or batch)
+├── check_bev.py        # Verify save_bev.py output
+├── train.py            # Train the velocity prediction model
+└── infer.py            # Run inference and save predictions
 ```
 
 ---
@@ -18,185 +19,170 @@ scripts/
 ## Recommended workflow
 
 ```
-1. check_dataset.py   → confirm raw dataset is loaded correctly
-2. filter_dataset.py  → find instance tokens of qualifying vehicles
-3. visualize.py       → inspect a scene or specific vehicle interactively
-4. save_bev.py        → generate BEV data for a chosen instance token
-5. check_bev.py       → verify the saved data is correct
-6. train.py           → train the model, saves checkpoints/best_model.pt
-7. infer.py           → run inference on val set, saves results/predictions.json
+1. prepare_dataset.py  → merge raw_full blobs (full dataset only, run once per new blob)
+2. check_dataset.py    → confirm dataset loads correctly
+3. filter_dataset.py   → find qualifying instances → datasets/filtered_{version}.csv
+4. save_bev.py --batch → generate all BEVs from the CSV automatically
+5. check_bev.py        → verify saved data is correct
+6. train.py            → train the model
+7. infer.py            → run inference on val set
+```
+
+---
+
+## `prepare_dataset.py` — Merge blob directories
+
+After extracting the nuScenes trainval archives into `datasets/raw_full/`, each blob lands in its own subdirectory (`v1.0-trainval01_blobs/`, `v1.0-trainval02_blobs/`, …). This script flattens them into the single root the devkit expects.
+
+Safe to re-run — already-merged files are skipped, empty subdirectories are cleaned up.
+
+```bash
+python scripts/prepare_dataset.py                      # uses datasets/raw_full
+python scripts/prepare_dataset.py /path/to/raw_full    # explicit path
+```
+
+**Expected output:**
+```
+Processing metadata...
+  Moved: v1.0-trainval/
+  Moved: maps/
+Processing v1.0-trainval01_blobs/
+  Moved   samples/LIDAR_TOP/
+  ...
+Final layout:
+  maps/
+  samples/
+  sweeps/
+  v1.0-trainval/
+
+Ready — run: python scripts/check_dataset.py --version full
 ```
 
 ---
 
 ## `check_dataset.py` — Raw dataset sanity check
 
-Verifies the nuScenes dataset loads correctly. Prints the total scene count and shows category, 3D translation, velocity, and annotation links for the first 5 annotations in the first sample. No arguments needed.
+Loads the nuScenes devkit and prints the scene count plus sample annotation details.
 
 ```bash
-python scripts/check_dataset.py
+python scripts/check_dataset.py              # full dataset (default)
+python scripts/check_dataset.py --version mini
 ```
 
-**Expected output:**
-```
-Scenes: 10
-category: vehicle.car
-translation: [x, y, z]
-velocity_xyz: [vx, vy, vz]
-prev: <token>  next: <token>
----
-```
+| Argument | Default | Description |
+|---|---|---|
+| `--version` | `full` | `mini` (10 scenes) or `full` (850 scenes) |
 
 ---
 
 ## `filter_dataset.py` — Find qualifying vehicle instances
 
-Scans all 10 scenes for `vehicle.car` instances that satisfy **all** of the following:
+Scans all scenes for `vehicle.car` instances satisfying **all** of the following:
 
-1. Visible in at least one front camera (`CAM_FRONT`, `CAM_FRONT_LEFT`, `CAM_FRONT_RIGHT`) in **every** frame of the scene
-2. Present in **at least 40 frames** (scenes with fewer frames are excluded)
-3. Within **50 m** of the ego vehicle in every frame (stays inside BEV range)
-4. Moving at average speed > **0.5 m/s** (excludes parked vehicles)
+1. Visible in at least one front camera (`CAM_FRONT`, `CAM_FRONT_LEFT`, `CAM_FRONT_RIGHT`) in **every** frame
+2. Present in **at least 40 frames**
+3. Within **50 m** of ego in every frame
+4. Average speed > **0.5 m/s** (excludes parked vehicles)
 
-The `--instance` column prints the **last 4 characters** of the instance token — this short suffix can be passed directly to `--instance` in `visualize.py` and `save_bev.py` (both scripts match by suffix).
+Prints a table to stdout and writes results to `datasets/filtered_{version}.csv` — used by `save_bev.py --batch`.
 
 ```bash
-python scripts/filter_dataset.py
+python scripts/filter_dataset.py              # full dataset (default)
+python scripts/filter_dataset.py --version mini
 ```
-
-**Expected output:**
-```
-Scene           --instance    Avg Speed (m/s)   Frames
--------------------------------------------------------
-scene-0553      1349                   5.34          41
-scene-0553      278b                   5.25          41
-scene-1077      5bf4                  17.02          41
-scene-1077      ae3e                  12.97          41
-scene-1094      4603                   7.58          40
-
-Total qualifying instances: 5
-
-Example usage:
-  python scripts/visualize.py --instance 1349
-  python scripts/save_bev.py  --instance 1349
-```
-
----
-
-## `visualize.py` — Rerun 3D visualizer
-
-Visualizes a nuScenes scene in [Rerun](https://rerun.io) with LiDAR point clouds, all 6 camera feeds, 3D bounding boxes, and velocity arrows. The Rerun viewer launches automatically.
-
-### Arguments
 
 | Argument | Default | Description |
 |---|---|---|
-| `--mode` | `all` | Annotation mode (see below) |
-| `--scene` | scene index 7 | Scene name, e.g. `scene-0061` |
-| `--instance` | — | Instance token or suffix — annotate only this vehicle (applied on top of `--mode`) |
-| `--instance-only` | — | Instance token or suffix — isolate a single vehicle (overrides `--mode` and `--instance`) |
+| `--version` | `full` | Dataset version to scan |
 
-### `--mode` options
-
-| Mode | Description |
-|---|---|
-| `all` (default) | Draw 3D boxes + velocity for every vehicle (360°) |
-| `front` | Draw 3D boxes + velocity only for front-camera-visible vehicles |
-| `closest_front` | Draw 3D box + velocity for the nearest moving vehicle in front of ego (speed > 0.9 m/s) |
-
-### Examples
-
-```bash
-# Default — all vehicles, default scene
-python scripts/visualize.py
-
-# Specific scene, all vehicles
-python scripts/visualize.py --scene scene-0061
-
-# Front-visible vehicles only
-python scripts/visualize.py --mode front --scene scene-0061
-
-# Closest moving vehicle ahead of ego
-python scripts/visualize.py --mode closest_front --scene scene-0061
-
-# Annotate one specific vehicle (token from filter_dataset.py)
-python scripts/visualize.py --instance a3f2c1
-
-# Isolate one vehicle — its points highlighted in orange, background in grey
-python scripts/visualize.py --instance-only a3f2c1 --scene scene-0061
+**Output CSV** (`datasets/filtered_full.csv`):
 ```
-
-### Notes on `--instance` vs `--instance-only`
-
-- **`--instance`** — filters the annotations down to one vehicle but keeps all LiDAR points, all cameras, and all other scene elements. Applied on top of `--mode`, so use `--mode all` (default) to ensure the vehicle is tracked across all frames regardless of camera visibility.
-- **`--instance-only`** — highlights the target vehicle's LiDAR points in bright orange, background points in dim grey. All 6 camera feeds are kept. The ego vehicle appears as a labelled box at the LiDAR origin. Only the target vehicle's bounding box is drawn.
-
-> Using `--mode front` with `--instance` may cause the vehicle to disappear in frames where it is not front-visible. Prefer `--mode all` when tracking a specific instance.
+scene,instance_token,avg_speed_mps,num_frames
+scene-0239,034d413a26b14ca9aa29b179cebca8a9,0.622,40
+...
+```
 
 ---
 
 ## `save_bev.py` — Generate BEV training data
 
-For a specified vehicle instance, iterates over all frames in its scene and saves:
-- **`datasets/bev_data_baseline/full_bevs/`** — full BEV array `(3, 500, 500)` float32
-- **`datasets/bev_data_baseline/crops/`** — vehicle crop `(3, 64, 64)` float32
-- **`datasets/bev_data_baseline/labels/`** — velocity label `(2,)` float32 → `[vx, vy]`
-- **`datasets/bev_data_baseline/metadata.json`** — per-frame metadata list
+For each qualifying vehicle instance, iterates over all frames in its scene and saves 22-channel BEV arrays, crops, velocity labels, and metadata.
 
-Arrays are only saved for valid frames (`is_valid=True`). Running the script for multiple instances accumulates all data in the same output directory — duplicate entries are automatically skipped.
+```bash
+# Batch mode — process all instances from the filtered CSV (recommended)
+python scripts/save_bev.py --batch
 
-See [datasets/README.md](../datasets/README.md) for full details on the output format.
+# Single instance
+python scripts/save_bev.py --instance a3f2c1
 
-### Arguments
+# Mini dataset
+python scripts/save_bev.py --batch --version mini
+```
 
 | Argument | Default | Description |
 |---|---|---|
-| `--instance` | **(required)** | Instance token or suffix from `filter_dataset.py` output |
-| `--scene` | auto-detected | Scene name (e.g. `scene-0061`). Auto-detected from the instance if omitted |
-| `--output` | `datasets/bev_data_baseline` | Root output directory |
+| `--batch` | off | Read `datasets/filtered_{version}.csv` and process all instances |
+| `--instance` | — | Instance token or suffix (mutually exclusive with `--batch`) |
+| `--scene` | auto | Scene name — auto-detected from instance if omitted |
+| `--output` | `datasets/bev_data` | Root output directory |
+| `--version` | `full` | Dataset version |
 
-### Examples
-
-```bash
-# Save BEV data for one instance (scene auto-detected)
-python scripts/save_bev.py --instance a3f2c1
-
-# Explicit scene
-python scripts/save_bev.py --instance a3f2c1 --scene scene-0061
-
-# Custom output directory
-python scripts/save_bev.py --instance a3f2c1 --output datasets/bev_data_baseline
+**Output structure:**
+```
+datasets/bev_data/
+├── full_bevs/        scene-XXXX_frameNNN.npy  → (22, 500, 500) float32
+├── crops/            scene-XXXX_frameNNN.npy  → (22,  64,  64) float32  [10 m window]
+├── crops_context/    scene-XXXX_frameNNN.npy  → (22,  64,  64) float32  [20 m window]
+├── labels/           scene-XXXX_frameNNN.npy  → (2,)           float32  [vx, vy m/s]
+├── bev_channel_stats.npz                      → per-channel mean/std for normalization
+└── metadata.json
 ```
 
-### BEV format details
+**BEV channels (22 total):**
 
-| Item | Shape | Description |
+| Channel | Content |
+|---|---|
+| 0 | Log point density |
+| 1 | Mean height (z) |
+| 2 | Max height (z) |
+| 3 | Mean LiDAR intensity |
+| 4 | Min height (z) |
+| 5 | Height spread (max − min z) |
+| 6–21 | Log occupancy per height bin (−1 m to +3 m, 16 equal bins) |
+
+Instances from blobs not yet downloaded are detected via a LiDAR file check and skipped with a `SKIP` message — the batch does not crash.
+
+---
+
+## `check_bev.py` — Verify BEV output
+
+Sanity-checks every entry in `metadata.json` against the saved `.npy` files.
+
+```bash
+python scripts/check_bev.py                       # default: datasets/bev_data
+python scripts/check_bev.py --data datasets/bev_data
+```
+
+| Argument | Default | Description |
 |---|---|---|
-| Full BEV | `(3, 500, 500)` | Channel 0: log density, Channel 1: mean height, Channel 2: max height |
-| Crop | `(3, 64, 64)` | Fixed 10 m × 10 m metric window around vehicle, resized via bilinear interpolation |
-| Label | `(2,)` | `[vx, vy]` in LiDAR frame (m/s) — regression target |
+| `--data` | `datasets/bev_data` | Root bev_data directory to verify |
 
-**BEV range:** ±50 m, **resolution:** 0.2 m/px.
-**Crop window:** always 10 m × 10 m in real-world metres before resizing — consistent regardless of vehicle distance.
-
-### Warnings
-
-- If the instance is visible in fewer than 39 of the ~40 frames, a warning is printed. The script still runs and saves what it can.
-- Frames with NaN velocity or vehicle outside BEV range are marked `is_valid=False` in metadata and have no `.npy` files saved.
+**Checks performed:**
+- All `.npy` files exist for valid frames (and absent for invalid frames)
+- Array shapes: `(22, 500, 500)`, `(22, 64, 64)`, `(2,)`
+- All arrays are `float32` with no non-finite values
+- Density channel has no negative values
+- Labels match `velocity_gt` in metadata; no NaN on valid frames
+- No duplicate `fname` entries
 
 ---
 
 ## `train.py` — Train the velocity prediction model
 
-Trains `TemporalVelocityPredictor` end-to-end using MSE loss on normalized `[vx, vy]` labels. Validation loss is computed each epoch on the temporal held-out split. The best checkpoint is saved to `outputs/checkpoints/best_model.pt`.
-
-Hyperparameters are loaded from a YAML config file (default: `configs/train.yaml`). Edit that file to change any setting — no need to touch the script.
+Trains `TemporalVelocityPredictor` end-to-end with MSE loss on normalized `[vx, vy]` labels. Saves the best checkpoint to `outputs/checkpoints/best_model.pt`. Shows a per-batch tqdm progress bar.
 
 ```bash
-# Default config
-python scripts/train.py
-
-# Custom config
+python scripts/train.py                                 # default config
 python scripts/train.py --config configs/train.yaml
 ```
 
@@ -204,125 +190,68 @@ python scripts/train.py --config configs/train.yaml
 
 | Key | Default | Description |
 |---|---|---|
-| `training.T` | `3` | Temporal window size (number of consecutive frames per sample) |
-| `training.batch_size` | `20` | Training batch size |
-| `training.epochs` | `50` | Total training epochs |
+| `training.T` | `3` | Temporal window — consecutive frames per sample |
+| `training.batch_size` | `10` | Training batch size |
+| `training.epochs` | `50` | Total epochs |
 | `training.lr` | `1e-4` | Adam learning rate |
-| `training.val_last_n` | `10` | Last N frames of every scene held out for validation |
-| `output.ckpt_dir` | `outputs/checkpoints` | Directory to save checkpoints |
-| `output.plots_dir` | `outputs/plots` | Directory to save training plots |
-
-**Checkpoint contents (`outputs/checkpoints/best_model.pt`):**
-
-| Key | Description |
-|---|---|
-| `model_state` | Model weights |
-| `optim_state` | Adam optimizer state |
-| `epoch` | Epoch at which this checkpoint was saved |
-| `val_loss` | Validation loss (normalized space) at save time |
-| `T` | Temporal window size used during training |
-| `label_mean` | Per-component mean of training labels `(2,)` |
-| `label_std` | Per-component std of training labels `(2,)` |
+| `training.weight_decay` | `0.0` | Adam weight decay |
+| `training.val_last_n` | `5` | Last N frames per scene held out for validation |
+| `training.scheduler` | `cosine` | LR scheduler: `cosine` or `plateau` |
+| `training.grad_clip` | `1.0` | Max gradient norm (0 to disable) |
+| `model.bev_encoder` | `lightweight` | BEV encoder: `lightweight` or `resnet18` |
+| `model.crop_encoder` | `efficientnet` | Crop encoder: `lightweight` or `efficientnet` |
+| `model.bev_channels` | `22` | Must match `BEV_N_CHANNELS` in `save_bev.py` |
+| `model.crop_channels` | `22` | Same as `bev_channels` (crops extracted from BEV) |
+| `model.hidden_size` | `256` | GRU hidden state size |
+| `model.dropout` | `0.1` | Dropout rate in encoder stages |
+| `output.ckpt_dir` | `outputs/checkpoints` | Checkpoint save directory |
+| `output.plots_dir` | `outputs/plots` | Training curve save directory |
 
 **Expected output:**
 ```
-=== Hyperparameters ===
-  T          = 3
-  BATCH_SIZE = 20
-  ...
-Label mean (vx, vy): [...]
-Label std  (vx, vy): [...]
-
-CUDA available: True — training on cuda
-Train samples: 39  Val samples: 38
-Epoch 001 | train_loss=X.XXXX | val_loss=X.XXXX
-  → Saved best model (val_loss=X.XXXX)
-...
-Loss curve saved to outputs/plots/loss_curve.png
+Epoch 001/050 [train]: 100%|████████| 42/42 [loss=0.8342]
+Epoch 001/050 [val]:   100%|████████| 12/12
+Epoch 001 | train=0.8231 | val=0.9104 | lr=1.00e-04
+  → Saved best model (val_loss=0.9104)
 ```
 
 ---
 
 ## `infer.py` — Run inference on the validation set
 
-Loads `outputs/checkpoints/best_model.pt`, reconstructs the model, runs it on the validation set, and saves per-sample predictions to `outputs/results/predictions.json`. Predictions are denormalized using `label_mean`/`label_std` from the checkpoint.
+Loads `outputs/checkpoints/best_model.pt`, runs it on the val set, and saves per-sample predictions to `outputs/results/predictions.json`.
 
 ```bash
 python scripts/infer.py
 ```
 
-**Output — `results/predictions.json`:** a list of objects, one per validation sample:
+**Output fields in `predictions.json`:**
 
 | Field | Description |
 |---|---|
-| `sample_idx` | Sample index in the val set |
-| `pred_vx`, `pred_vy` | Predicted velocity components (m/s) |
-| `gt_vx`, `gt_vy` | Ground-truth velocity components (m/s) |
-| `speed_pred`, `speed_gt` | Scalar speeds `‖[vx, vy]‖` (m/s) |
+| `pred_vx`, `pred_vy` | Predicted velocity (m/s) |
+| `gt_vx`, `gt_vy` | Ground-truth velocity (m/s) |
+| `speed_pred`, `speed_gt` | Scalar speeds |
 | `speed_error` | `|speed_pred − speed_gt|` |
-| `vector_error` | `‖pred − gt‖` — primary evaluation metric |
-
-Also prints mean vector error across all val samples.
-
-**Expected output:**
-```
-[000] gt=X.XXm/s  pred=X.XXm/s  err=X.XXX
-[001] gt=X.XXm/s  pred=X.XXm/s  err=X.XXX
-...
-Mean vector error: X.XXXX m/s
-```
+| `vector_error` | `‖pred − gt‖` — primary metric |
 
 ---
 
-## `check_bev.py` — Verify BEV output
+## `visualize.py` — Rerun 3D visualizer
 
-Sanity-checks every entry in `metadata.json` against the saved `.npy` files. Run this after `save_bev.py` to confirm everything saved correctly.
+Visualizes a nuScenes scene in [Rerun](https://rerun.io) with LiDAR point clouds, 6 camera feeds, 3D bounding boxes, and velocity arrows.
 
-### What it checks
-
-- All `.npy` files exist for valid frames (and do **not** exist for invalid frames)
-- Array shapes: `(3, 500, 500)`, `(3, 64, 64)`, `(2,)`
-- All arrays are `float32`
-- BEV arrays contain no non-finite values
-- Density channel (channel 0) has no negative values
-- Label `[vx, vy]` matches `velocity_gt` in metadata
-- No NaN labels on valid frames
-- No duplicate `fname` entries in metadata
-- `center_bev_px` is within BEV bounds
-
-Prints a pass/fail summary, stats (speed and distance ranges), and a sample frame inspection.
-
-### Arguments
+```bash
+python scripts/visualize.py                            # default scene, all vehicles
+python scripts/visualize.py --scene scene-0061
+python scripts/visualize.py --mode front --scene scene-0061
+python scripts/visualize.py --instance a3f2c1
+python scripts/visualize.py --instance-only a3f2c1 --scene scene-0061
+```
 
 | Argument | Default | Description |
 |---|---|---|
-| `--data` | `datasets/bev_data_baseline` | Root bev_data directory to verify |
-
-```bash
-# Default
-python scripts/check_bev.py
-
-# Custom directory
-python scripts/check_bev.py --data datasets/bev_data_baseline
-```
-
-**Expected output (all passing):**
-```
-Loaded metadata.json — N entries
-
-Valid frames checked : N
-Invalid frames skipped (no arrays expected) : N
-Issues found : 0
-
-All checks passed.
-
---- Stats (valid frames) ---
-  speed_gt  : min=X.XX  max=X.XX  mean=X.XX m/s
-  dist      : min=X.X   max=X.X   mean=X.X m
-
---- Sample frame: scene-XXXX_frame000 ---
-  full_bev  shape=(3, 500, 500)  min=X.XXX  max=X.XXX
-  crop      shape=(3, 64, 64)   min=X.XXX  max=X.XXX
-  label     [vx  vy]
-  speed_gt  X.XX m/s  dist=X.X m
-```
+| `--mode` | `all` | `all` / `front` / `closest_front` |
+| `--scene` | scene index 7 | Scene name, e.g. `scene-0061` |
+| `--instance` | — | Token or suffix — annotate one vehicle |
+| `--instance-only` | — | Token or suffix — isolate one vehicle (overrides `--mode`) |

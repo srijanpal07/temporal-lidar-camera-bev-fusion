@@ -23,20 +23,37 @@ CKPT_PATH   = os.path.join(cfg['output']['ckpt_dir'], 'best_model.pt')
 RESULTS_DIR = os.path.join(cfg['output'].get('results_dir', 'outputs/results'))
 
 # Load checkpoint
-ckpt       = torch.load(CKPT_PATH, map_location='cpu')
-T          = ckpt['T']
-VAL_LAST_N = ckpt['val_last_n']
-device     = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+ckpt        = torch.load(CKPT_PATH, map_location='cpu')
+T           = ckpt['T']
+VAL_LAST_N  = ckpt.get('val_last_n', 5)
+SPLIT_MODE  = ckpt.get('split_mode', 'temporal')
+VAL_SCENES  = ckpt.get('val_scenes', None)
+HIDDEN_SIZE = ckpt['hidden_size']
+BOX_DIM     = ckpt['box_dim']
+DROPOUT       = ckpt.get('dropout',       0.1)
+BEV_ENCODER   = ckpt.get('bev_encoder',   'lightweight')
+CROP_ENCODER  = ckpt.get('crop_encoder',  'lightweight')
+BEV_CHANNELS  = ckpt.get('bev_channels',  3)
+CROP_CHANNELS = ckpt.get('crop_channels', 3)
+device        = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-model = TemporalVelocityPredictor(T=T).to(device)
+model = TemporalVelocityPredictor(T=T, box_dim=BOX_DIM,
+                                  hidden_size=HIDDEN_SIZE,
+                                  dropout=DROPOUT,
+                                  bev_encoder=BEV_ENCODER,
+                                  crop_encoder=CROP_ENCODER,
+                                  bev_channels=BEV_CHANNELS,
+                                  crop_channels=CROP_CHANNELS).to(device)
 model.load_state_dict(ckpt['model_state'])
 model.eval()
 
-label_mean = ckpt['label_mean']
-label_std  = ckpt['label_std']
+label_mean = ckpt['label_mean'].to(device)
+label_std  = ckpt['label_std'].to(device)
+box_mean   = ckpt['box_mean'].to(device)
+box_std    = ckpt['box_std'].to(device)
 
 dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T, split='val',
-                             val_last_n=VAL_LAST_N)
+                             val_last_n=VAL_LAST_N, split_scenes=VAL_SCENES)
 loader  = DataLoader(dataset, batch_size=1, shuffle=False)
 
 results   = []
@@ -46,13 +63,15 @@ with torch.no_grad():
     for i, (bev, crop, box, label) in enumerate(loader):
         bev, crop, box = bev.to(device), crop.to(device), box.to(device)
 
+        box_norm = (box - box_mean) / box_std
+
         start = time.perf_counter()
-        raw_pred = model(bev, crop, box)
+        raw_pred = model(bev, crop, box_norm)
         if device.type == 'cuda':
             torch.cuda.synchronize()
         latencies.append((time.perf_counter() - start) * 1000)
 
-        pred = (raw_pred.cpu() * label_std + label_mean).numpy()[0]
+        pred = (raw_pred.cpu() * label_std.cpu() + label_mean.cpu()).numpy()[0]
         gt   = label.numpy()[0]
         speed_pred = float(np.linalg.norm(pred))
         speed_gt   = float(np.linalg.norm(gt))

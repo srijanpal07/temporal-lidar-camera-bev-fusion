@@ -16,7 +16,8 @@ class BEVVelocityDataset(Dataset):
     val set; everything before that is train. A T-1 frame gap at the boundary prevents leakage.
     """
 
-    def __init__(self, meta_path, data_dir, T=3, split='train', val_last_n=10):
+    def __init__(self, meta_path, data_dir, T=3, split='train', val_last_n=10,
+                 split_scenes=None):
         with open(meta_path) as f:
             all_meta = json.load(f)
 
@@ -33,24 +34,36 @@ class BEVVelocityDataset(Dataset):
             groups[key].sort(key=lambda x: x['frame'])
 
         self.samples = []
-        for key, frames in groups.items():
-            max_frame  = frames[-1]['frame']
-            split_frame = max_frame - val_last_n + 1  # first frame of the val region
 
-            for i in range(len(frames) - T + 1):
-                window = frames[i:i + T]
-                consecutive = all(
-                    window[j+1]['frame'] == window[j]['frame'] + 1
-                    for j in range(T - 1)
-                )
-                if not consecutive:
+        if split_scenes is not None:
+            # Scene-level split: all windows from the assigned scenes go to this split.
+            target = set(split_scenes)
+            for (scene_name, _), frames in groups.items():
+                if scene_name not in target:
                     continue
-                # Train: window ends before the val region (gap of T-1 prevents leakage)
-                # Val:   window starts at or after the val region
-                if split == 'train' and window[-1]['frame'] < split_frame:
-                    self.samples.append(window)
-                elif split == 'val' and window[0]['frame'] >= split_frame:
-                    self.samples.append(window)
+                for i in range(len(frames) - T + 1):
+                    window = frames[i:i + T]
+                    if all(window[j+1]['frame'] == window[j]['frame'] + 1
+                           for j in range(T - 1)):
+                        self.samples.append(window)
+        else:
+            # Temporal split: last val_last_n frames of every scene held out for val.
+            for key, frames in groups.items():
+                max_frame   = frames[-1]['frame']
+                split_frame = max_frame - val_last_n + 1
+
+                for i in range(len(frames) - T + 1):
+                    window = frames[i:i + T]
+                    consecutive = all(
+                        window[j+1]['frame'] == window[j]['frame'] + 1
+                        for j in range(T - 1)
+                    )
+                    if not consecutive:
+                        continue
+                    if split == 'train' and window[-1]['frame'] < split_frame:
+                        self.samples.append(window)
+                    elif split == 'val' and window[0]['frame'] >= split_frame:
+                        self.samples.append(window)
 
     def __len__(self):
         return len(self.samples)
@@ -76,13 +89,13 @@ class BEVVelocityDataset(Dataset):
             np.concatenate(crops, axis=0), dtype=torch.float32
         )
 
-        # Box params — (T, 7)
+        # Box params — (T, 7): [x, y, z, l, w, h, yaw]
         box_params = []
         for frame in window:
             b = frame['box_3d']
             params = b['center_lidar'] + b['dimensions'] + [b['yaw']]
             box_params.append(params)
-        box_tensor = torch.tensor(box_params, dtype=torch.float32)
+        box_tensor = torch.tensor(box_params, dtype=torch.float32)  # (T, 7)
 
         # Label — [vx, vy] at last frame
         label = np.load(f"{self.data_dir}/labels/{window[-1]['fname']}.npy")

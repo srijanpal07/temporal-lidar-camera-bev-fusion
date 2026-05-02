@@ -6,6 +6,8 @@ import yaml
 import numpy as np
 import torch
 import torch.nn as nn
+from tqdm import tqdm
+
 import matplotlib
 matplotlib.use('Agg')  # non-interactive backend — no display needed
 import matplotlib.pyplot as plt
@@ -20,8 +22,9 @@ args = parser.parse_args()
 with open(args.config) as f:
     cfg = yaml.safe_load(f)
 
-DATA_DIR     = cfg['data']['data_dir']
-META_PATH    = cfg['data']['meta_path']
+DATA_DIR          = cfg['data']['data_dir']
+META_PATH         = cfg['data']['meta_path']
+NUSCENES_VERSION  = cfg['data'].get('nuscenes_version', 'full')
 CKPT_DIR     = cfg['output']['ckpt_dir']
 PLOTS_DIR    = cfg['output']['plots_dir']
 SEED         = cfg['training']['seed']
@@ -29,10 +32,18 @@ T            = cfg['training']['T']
 BATCH_SIZE   = cfg['training']['batch_size']
 EPOCHS       = cfg['training']['epochs']
 LR           = cfg['training']['lr']
-WEIGHT_DECAY = cfg['training']['weight_decay']
-VAL_LAST_N   = cfg['training']['val_last_n']
+WEIGHT_DECAY  = cfg['training']['weight_decay']
+SPLIT_MODE    = cfg['training'].get('split_mode', 'scene')
+VAL_LAST_N    = cfg['training'].get('val_last_n', 5)
+SCHEDULER     = cfg['training'].get('scheduler', 'cosine')
+GRAD_CLIP     = float(cfg['training'].get('grad_clip', 1.0))
 HIDDEN_SIZE  = cfg['model']['hidden_size']
 BOX_DIM      = cfg['model']['box_dim']
+DROPOUT      = float(cfg['model'].get('dropout', 0.1))
+BEV_ENCODER   = cfg['model'].get('bev_encoder',   'lightweight')
+CROP_ENCODER  = cfg['model'].get('crop_encoder',  'lightweight')
+BEV_CHANNELS  = cfg['model'].get('bev_channels',  3)
+CROP_CHANNELS = cfg['model'].get('crop_channels', 3)
 
 # --- Reproducibility ---
 random.seed(SEED)
@@ -52,21 +63,48 @@ print(f"  BATCH_SIZE = {BATCH_SIZE}")
 print(f"  EPOCHS     = {EPOCHS}")
 print(f"  LR         = {LR}")
 print(f"  WEIGHT_DECAY = {WEIGHT_DECAY}")
-print(f"  VAL_LAST_N = {VAL_LAST_N}")
-print(f"  HIDDEN_SIZE= {HIDDEN_SIZE}")
-print(f"  BOX_DIM    = {BOX_DIM}")
-print(f"  CKPT_DIR   = {CKPT_DIR}")
+print(f"  SPLIT_MODE = {SPLIT_MODE}")
+print(f"  VAL_LAST_N = {VAL_LAST_N}  (temporal mode only)")
+print(f"  SCHEDULER  = {SCHEDULER}")
+print(f"  GRAD_CLIP  = {GRAD_CLIP}")
+print(f"  HIDDEN_SIZE  = {HIDDEN_SIZE}")
+print(f"  BOX_DIM      = {BOX_DIM}")
+print(f"  DROPOUT      = {DROPOUT}")
+print(f"  BEV_ENCODER  = {BEV_ENCODER}")
+print(f"  CROP_ENCODER = {CROP_ENCODER}")
+print(f"  CKPT_DIR     = {CKPT_DIR}")
 
 # --- Data ---
+_train_scenes = _val_scenes = None
+if SPLIT_MODE == 'scene':
+    from nuscenes.utils.splits import create_splits_scenes
+    _all_splits = create_splits_scenes()
+    if NUSCENES_VERSION == 'mini':
+        _train_scenes = _all_splits['mini_train']
+        _val_scenes   = _all_splits['mini_val']
+    else:
+        _train_scenes = _all_splits['train']
+        _val_scenes   = _all_splits['val']
+    print(f"  Scene split : {len(_train_scenes)} train scenes / {len(_val_scenes)} val scenes")
+
 train_dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
-                                    split='train', val_last_n=VAL_LAST_N)
+                                    split='train', val_last_n=VAL_LAST_N,
+                                    split_scenes=_train_scenes)
 val_dataset   = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
-                                    split='val',   val_last_n=VAL_LAST_N)
+                                    split='val',   val_last_n=VAL_LAST_N,
+                                    split_scenes=_val_scenes)
 
 _g = torch.Generator()
 _g.manual_seed(SEED)
-train_loader  = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True,  generator=_g)
-val_loader    = DataLoader(val_dataset,   batch_size=BATCH_SIZE, shuffle=False)
+_num_workers = min(8, os.cpu_count() or 1)
+_pin_memory  = torch.cuda.is_available()
+train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True,
+                          generator=_g, num_workers=_num_workers,
+                          pin_memory=_pin_memory, persistent_workers=True)
+val_loader   = DataLoader(val_dataset,   batch_size=BATCH_SIZE, shuffle=False,
+                          num_workers=_num_workers, pin_memory=_pin_memory,
+                          persistent_workers=True)
+print(f"DataLoader workers: {_num_workers}  pin_memory: {_pin_memory}")
 
 print(f"Train samples: {len(train_dataset)}  Val samples: {len(val_dataset)}")
 
@@ -79,14 +117,43 @@ label_std    = all_labels.std(0).clamp(min=1e-6)  # (2,)
 print(f"Label mean (vx, vy): {label_mean.tolist()}")
 print(f"Label std  (vx, vy): {label_std.tolist()}")
 
+# --- Box-param normalization stats (#12) ---
+# Collect [x, y, z, l, w, h, yaw] for every frame in every training window.
+# Overlapping windows share frames, but the statistics are still representative.
+train_box_rows = []
+for window in train_dataset.samples:
+    for frame in window:
+        b = frame['box_3d']
+        train_box_rows.append(b['center_lidar'] + b['dimensions'] + [b['yaw']])
+all_box_params = torch.tensor(train_box_rows, dtype=torch.float32)  # (N, 7)
+box_mean = all_box_params.mean(0)              # (7,)
+box_std  = all_box_params.std(0).clamp(min=1e-6)
+_names = ['x', 'y', 'z', 'l', 'w', 'h', 'yaw']
+print(f"Box  mean {dict(zip(_names, [f'{v:.3f}' for v in box_mean.tolist()]))}")
+print(f"Box  std  {dict(zip(_names, [f'{v:.3f}' for v in box_std.tolist()]))}")
+
 # --- Model ---
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 print(f"\nCUDA available: {torch.cuda.is_available()} — training on {device}")
 label_mean = label_mean.to(device)
 label_std  = label_std.to(device)
-model   = TemporalVelocityPredictor(T=T, box_dim=BOX_DIM, hidden_size=HIDDEN_SIZE).to(device)
+box_mean   = box_mean.to(device)
+box_std    = box_std.to(device)
+model   = TemporalVelocityPredictor(T=T, box_dim=BOX_DIM,
+                                    hidden_size=HIDDEN_SIZE, dropout=DROPOUT,
+                                    bev_encoder=BEV_ENCODER,
+                                    crop_encoder=CROP_ENCODER,
+                                    bev_channels=BEV_CHANNELS,
+                                    crop_channels=CROP_CHANNELS).to(device)
 optim   = torch.optim.Adam(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
 loss_fn = nn.MSELoss()
+
+if SCHEDULER == 'plateau':
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optim, mode='min', patience=5, factor=0.5, min_lr=1e-7)
+else:  # cosine (default)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optim, T_max=EPOCHS, eta_min=1e-7)
 
 # --- Training loop ---
 best_val_loss = float('inf')
@@ -96,32 +163,47 @@ for epoch in range(EPOCHS):
     # Train
     model.train()
     train_loss = 0.0
-    for bev, crop, box, label in train_loader:
+    pbar = tqdm(train_loader, desc=f"Epoch {epoch+1:03d}/{EPOCHS} [train]",
+                unit="batch", leave=False)
+    for bev, crop, box, label in pbar:
         bev, crop, box, label = bev.to(device), crop.to(device), box.to(device), label.to(device)
         label_norm = (label - label_mean) / label_std
+        box_norm   = (box   - box_mean)   / box_std
         optim.zero_grad()
-        pred = model(bev, crop, box)
+        pred = model(bev, crop, box_norm)
         loss = loss_fn(pred, label_norm)
         loss.backward()
+        if GRAD_CLIP > 0:
+            torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
         optim.step()
         train_loss += loss.item()
+        pbar.set_postfix(loss=f"{loss.item():.4f}")
 
     # Validate
     model.eval()
     val_loss = 0.0
     with torch.no_grad():
-        for bev, crop, box, label in val_loader:
+        for bev, crop, box, label in tqdm(val_loader, desc=f"Epoch {epoch+1:03d}/{EPOCHS} [val]",
+                                          unit="batch", leave=False):
             bev, crop, box, label = bev.to(device), crop.to(device), box.to(device), label.to(device)
             label_norm = (label - label_mean) / label_std
-            pred = model(bev, crop, box)
+            box_norm   = (box   - box_mean)   / box_std
+            pred = model(bev, crop, box_norm)
             val_loss += loss_fn(pred, label_norm).item()
 
     train_loss /= len(train_loader)
     val_loss   /= len(val_loader)
 
+    # Step scheduler (#19)
+    if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+        scheduler.step(val_loss)
+    else:
+        scheduler.step()
+    current_lr = optim.param_groups[0]['lr']
+
     train_losses.append(train_loss)
     val_losses.append(val_loss)
-    print(f"Epoch {epoch+1:03d} | train_loss={train_loss:.4f} | val_loss={val_loss:.4f}")
+    print(f"Epoch {epoch+1:03d} | train={train_loss:.4f} | val={val_loss:.4f} | lr={current_lr:.2e}")
 
     # Save best model
     if val_loss < best_val_loss:
@@ -136,8 +218,20 @@ for epoch in range(EPOCHS):
             'box_dim':     BOX_DIM,
             'val_last_n':  VAL_LAST_N,
             'seed':        SEED,
-            'label_mean':  label_mean.cpu(),
-            'label_std':   label_std.cpu(),
+            'label_mean':   label_mean.cpu(),
+            'label_std':    label_std.cpu(),
+            'box_mean':     box_mean.cpu(),
+            'box_std':      box_std.cpu(),
+            'dropout':       DROPOUT,
+            'bev_encoder':   BEV_ENCODER,
+            'crop_encoder':  CROP_ENCODER,
+            'bev_channels':  BEV_CHANNELS,
+            'crop_channels': CROP_CHANNELS,
+            'sched_state':  scheduler.state_dict(),
+            'scheduler':    SCHEDULER,
+            'grad_clip':    GRAD_CLIP,
+            'split_mode':   SPLIT_MODE,
+            'val_scenes':   list(_val_scenes) if _val_scenes is not None else None,
         }, os.path.join(CKPT_DIR, 'best_model.pt'))
         print(f"  → Saved best model (val_loss={val_loss:.4f})")
 

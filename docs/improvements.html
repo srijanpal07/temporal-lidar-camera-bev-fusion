@@ -90,9 +90,24 @@
     }
 
     td:nth-child(2) {
-      width: 32%;
+      width: 26%;
       font-weight: 500;
     }
+
+    /* Status badge */
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .status-done    { background: #e6f9f0; color: #1a8a5a; }
+    .status-pending { background: #f0f0f5; color: #888;    }
+    .status-skip    { background: #fff3e0; color: #b35c00; }
 
     .tag {
       display: inline-block;
@@ -187,8 +202,21 @@
       line-height: 1.6;
     }
 
-    .revised-table td:nth-child(2) { width: 28%; }
-    .revised-table td:nth-child(3) { width: 28%; }
+    .revised-table td:nth-child(2) { width: 26%; }
+    .revised-table td:nth-child(3) { width: 24%; }
+
+    /* Notes cell — lighter text */
+    .notes-cell {
+      font-size: 0.82rem;
+      color: #444;
+      line-height: 1.55;
+    }
+    .notes-cell code {
+      background: #f0f0f5;
+      border-radius: 3px;
+      padding: 0.05rem 0.3rem;
+      font-size: 0.78rem;
+    }
   </style>
 </head>
 <body>
@@ -207,6 +235,8 @@
           <th>#</th>
           <th>Change</th>
           <th>Why</th>
+          <th>Status</th>
+          <th>What was added</th>
         </tr>
       </thead>
       <tbody>
@@ -214,36 +244,144 @@
           <td>1</td>
           <td>Add <strong>intensity channel</strong> <code>pc.points[3]</code> — mean intensity per BEV cell <span class="tag tag-low">Low effort</span></td>
           <td>Reflectivity differs between asphalt, vehicle metal, and vegetation. Directly helps distinguish the target vehicle from surroundings without the model having to infer it from geometry alone.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>pc.points[:4].T</code> loaded (xyz + intensity).
+            <code>intens_sum</code> accumulated per cell via <code>np.add.at</code>;
+            <code>mean_intens = intens_sum / height_cnt</code> stored as channel 3.
+            Handled inside <code>build_bev()</code> in <code>save_bev.py</code>.
+          </td>
         </tr>
         <tr>
           <td>2</td>
           <td>Add <strong>min height channel</strong> (min z per cell) <span class="tag tag-low">Low effort</span></td>
           <td>Paired with max z, it characterises whether a cell has only ground returns (min ≈ max) or an elevated object (large spread between min and max).</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>min_height</code> initialised to <code>+inf</code>, filled via
+            <code>np.minimum.at</code>, zeroed for empty cells.
+            Stored as channel 4 in <code>build_bev()</code>.
+          </td>
         </tr>
         <tr>
           <td>3</td>
           <td>Add <strong>height spread channel</strong> (max z − min z per cell) <span class="tag tag-low">Low effort</span></td>
           <td>Single number that encodes object height profile per cell. Vehicles have large spread; flat ground has near-zero spread. Easy discriminative feature.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>height_spread = max_height − min_height</code> for occupied cells, 0 elsewhere.
+            Stored as channel 5 in <code>build_bev()</code>.
+          </td>
         </tr>
         <tr>
           <td>4</td>
           <td><strong>Z-range filtering</strong> — clip points to e.g. −3 m to +7 m before building BEV <span class="tag tag-low">Trivial</span></td>
           <td>Removes noise from sky returns, bird strikes, and below-ground reflections that add random signal to all channels without contributing useful information.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>Z_MIN = −3.0</code>, <code>Z_MAX = 7.0</code> constants added.
+            Combined into the XY-range mask at the top of <code>build_bev()</code> so
+            out-of-range points are excluded before any channel accumulation.
+          </td>
         </tr>
         <tr>
           <td>5</td>
           <td><strong>Per-channel BEV normalization</strong> — compute mean/std over training set, store in checkpoint <span class="tag tag-low">Low effort</span></td>
           <td>The channels have very different scales and distributions. Unnormalized inputs cause the CNN to over-respond to whichever channel has the largest absolute values, suppressing the others.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>save_bev.py</code> accumulates per-channel <code>channel_sum</code>,
+            <code>channel_sq_sum</code>, and <code>pixel_count</code> (float64) across
+            all valid saved BEVs, updating a running total in
+            <code>bev_channel_stats.npz</code> at the end of every run.
+            The file stores <code>mean</code> (C,) and <code>std</code> (C,) alongside
+            the raw accumulators so that multi-run stats remain consistent.
+            Load in <code>train.py</code> / <code>infer.py</code> to normalise inputs
+            before the forward pass.
+          </td>
         </tr>
         <tr>
           <td>6</td>
           <td><strong>Ego-motion compensation</strong> — transform each frame's point cloud to the last frame's LiDAR reference before building BEV <span class="tag tag-high">High impact</span></td>
           <td>The LiDAR frame moves with the ego vehicle. At 10 m/s the entire background shifts ~50 pixels between frames, completely overwhelming the target vehicle's ~5–10 pixel motion. Compensation makes static objects fixed across frames so only moving objects shift.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>compensate_ego_motion(pts, lidar_data_cur, lidar_data_ref, nusc)</code> added.
+            Pipeline: <code>cur_lidar → cur_ego → global → ref_ego → ref_lidar</code> using quaternion rotations + translations.
+            A <strong>Pass 1</strong> loop (reversed samples) identifies the last valid frame as the reference.
+            All BEVs are now built from compensated points. Box centre also transformed to the reference frame for BEV pixel lookup.
+          </td>
         </tr>
         <tr>
           <td>7</td>
-          <td><strong>LiDAR sweep accumulation</strong> — accumulate the ~5 intermediate sweeps between keyframes per sample <span class="tag tag-medium">Medium effort</span></td>
-          <td>Keyframe-only BEV has sparse point coverage, especially at range. Accumulating sweeps gives a much denser and more reliable BEV, reducing empty cells and height estimation noise.</td>
+          <td><strong>LiDAR sweep accumulation</strong> — stack multiple LiDAR scans per frame instead of using only the keyframe scan <span class="tag tag-medium">Medium effort</span></td>
+          <td>
+            nuScenes records LiDAR at 20 Hz but annotation keyframes are only at 2 Hz.
+            Between every two keyframes there are ~9 un-annotated intermediate LiDAR sweeps
+            that are simply discarded in the current pipeline.
+            Accumulating those sweeps (after compensating for ego-motion) into the same BEV grid
+            produces a much denser point cloud: more cells filled, better height estimates,
+            fewer empty pixels especially at long range where individual scans are sparse.
+            This is purely a <code>save_bev.py</code> change — the model sees the same
+            (BEV_N_CHANNELS, 500, 500) BEV tensor as before, just built from more points.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>accumulate_sweeps(nusc, lidar_data, ref_lidar_data, n_sweeps=N_SWEEPS)</code>
+            added. Walks back <code>N_SWEEPS=10</code> steps through
+            <code>sample_data['prev']</code> (covers both keyframe and non-keyframe 20 Hz entries).
+            Each sweep is individually ego-motion-compensated to the reference frame before
+            concatenation. Returns <code>(N_total, 4)</code> xyz+intensity in the reference frame.
+            The keyframe's single-scan load + separate <code>compensate_ego_motion</code> call
+            is replaced by a single <code>accumulate_sweeps</code> call in Pass 2.
+          </td>
+        </tr>
+        <tr>
+          <td>26</td>
+          <td>
+            <strong>Height-sliced multi-channel BEV</strong> — divide the vertical range into
+            N height bins (e.g. 16 bins from −1 m to +3 m, 0.25 m each) and store point
+            occupancy per bin as a separate channel, giving a
+            <code>(N, 500, 500)</code> BEV instead of <code>(3, 500, 500)</code>
+            <span class="tag tag-medium">Medium effort</span>
+          </td>
+          <td>
+            The current 3-channel BEV collapses the entire vertical dimension into scalar
+            summaries (mean height, max height, density). This loses the 3D shape of objects:
+            a vehicle roof at 1.5 m and a pedestrian torso at 1.5 m look identical.
+            Height bins preserve vertical structure — the model can see <em>where</em> points
+            are distributed across different heights, not just an average.<br><br>
+            This is complementary to improvements #1–3 (intensity, min height, height spread),
+            not a replacement. Both can be used together: height bins answer
+            <em>"where vertically are the points?"</em> while scalar statistics answer
+            <em>"what are those points like overall?"</em>
+            A combined BEV could be, for example,
+            16 height-bin occupancy channels + intensity + mean height + height spread
+            = <strong>19 channels total</strong>.<br><br>
+            The only model change needed is making the BEV encoder's first conv layer accept
+            the new channel count — add a <code>bev_channels</code> key to
+            <code>configs/train.yaml</code> and pass it through to
+            <code>BEVEncoder</code> (currently hardcoded to <code>in_ch=3</code>).
+            All other architecture and training code stays the same.
+            Per-channel normalization (#5) becomes more important with many channels.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>N_HEIGHT_BINS=16</code>, <code>HEIGHT_BIN_MIN=−1.0</code>,
+            <code>HEIGHT_BIN_MAX=3.0</code> (0.25 m per bin) added as constants.
+            Bins computed via <code>np.digitize</code> + a single vectorised
+            <code>np.add.at</code> on a flattened <code>(N_HEIGHT_BINS, H, W)</code>
+            array; log-scaled like the density channel.
+            Channels 6–21 in <code>build_bev()</code>;
+            total <code>BEV_N_CHANNELS = 6 + N_HEIGHT_BINS = 22</code>.<br>
+            Model updated: <code>BEVEncoder</code>, <code>ResNet18BEVEncoder</code>,
+            <code>CropEncoder</code>, <code>EfficientNetCropEncoder</code> all accept an
+            <code>in_ch</code> parameter.
+            <code>TemporalVelocityPredictor</code> accepts <code>bev_channels</code> and
+            <code>crop_channels</code> and uses them in the tensor <code>view()</code> calls.
+            Config key <code>bev_channels: 22</code> / <code>crop_channels: 22</code> added
+            to <code>configs/train.yaml</code> and read in <code>scripts/train.py</code>.
+          </td>
         </tr>
       </tbody>
     </table>
@@ -255,6 +393,8 @@
           <th>#</th>
           <th>Change</th>
           <th>Why</th>
+          <th>Status</th>
+          <th>What was added</th>
         </tr>
       </thead>
       <tbody>
@@ -262,21 +402,43 @@
           <td>8</td>
           <td><strong>Increase crop window from 10 m to 16 m</strong> — extracts 80 px then downsamples to 64 px <span class="tag tag-low">Low effort</span></td>
           <td>Current 10 m window extracts exactly 50 px then <em>upsamples</em> to 64 px — fabricating pixels. At 16 m you extract 80 px then <em>downsample</em> to 64 px, which is information compression not inflation. Also shows more local road/lane context around the vehicle.</td>
+          <td><span class="status status-pending">Pending</span></td>
+          <td class="notes-cell">—</td>
         </tr>
         <tr>
           <td>9</td>
           <td><strong>Rotation-aligned crop</strong> — rotate extracted patch by −yaw so vehicle always faces the same canonical direction <span class="tag tag-medium">Medium effort</span></td>
           <td>An axis-aligned crop of a vehicle facing northeast looks completely different from one facing west at the same speed. Alignment removes heading as a source of variability the model otherwise has to learn to be invariant to.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>get_yaw_in_ref(box_orientation, lidar_data_cur, lidar_data_ref, nusc)</code> computes vehicle yaw in the reference LiDAR frame by composing the quaternion chain
+            <code>Q_calib_ref⁻¹ · Q_ego_ref⁻¹ · Q_ego_cur · Q_calib_cur</code>.
+            <code>rotate_crop(crop, yaw_rad)</code> rotates every channel by <code>−yaw</code> degrees via PIL bilinear interpolation.
+            Applied to both fine and context crops after extraction.
+          </td>
         </tr>
         <tr>
           <td>10</td>
           <td><strong>Fixed-reference crop</strong> — center all T crops on the <em>last frame's</em> vehicle position instead of each frame's own position <span class="tag tag-high">High impact</span></td>
           <td>Currently the vehicle is always centered in every crop, hiding its displacement. With fixed reference the vehicle appears offset in earlier frames by exactly how far it moved — the crop stack becomes a direct visual encoding of the trajectory.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            Pass 1 walks samples in reverse to find the last valid frame and stores its BEV pixel position as <code>(ref_row, ref_col)</code>.
+            All crops in Pass 2 are centred on <code>(ref_row, ref_col)</code> regardless of the current frame's vehicle position.
+            Metadata now stores both <code>vehicle_bev_px</code> (per-frame compensated position) and <code>crop_center_bev_px</code> (fixed, same for all frames).
+          </td>
         </tr>
         <tr>
           <td>11</td>
           <td><strong>Multi-scale crop</strong> — save two crops per frame: 10 m×10 m for vehicle detail and 20 m×20 m for road context, both at 64×64 <span class="tag tag-medium">Medium effort</span></td>
           <td>A single scale trades off between object detail and scene context. Two scales let the model use both simultaneously at no extra data collection cost.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>CROP_CONTEXT_METRIC_SIZE = 20.0</code> constant added.
+            <code>extract_crop()</code> now accepts a <code>metric_size</code> parameter.
+            Fine crop (10 m) saved to <code>crops/</code>; context crop (20 m) saved to <code>crops_context/</code>.
+            Both use the fixed reference centre and rotation alignment from #9 and #10.
+          </td>
         </tr>
       </tbody>
     </table>
@@ -288,6 +450,8 @@
           <th>#</th>
           <th>Change</th>
           <th>Why</th>
+          <th>Status</th>
+          <th>What was added</th>
         </tr>
       </thead>
       <tbody>
@@ -295,6 +459,15 @@
           <td>12</td>
           <td><strong>Normalize box params</strong> <code>[x, y, z, l, w, h, yaw]</code> — per-feature mean/std from training set, saved in checkpoint <span class="tag tag-low">Low effort</span></td>
           <td>x/y range ±50 m, yaw is ±π, height is ~1–2 m. Without normalization the large-scale features dominate the linear projection and effectively mute the smaller-scale features. Normalization preserves all relative information — distance info is not lost, just rescaled.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            In <code>train.py</code>: collects <code>[x,y,z,l,w,h,yaw]</code> from every frame in every training window,
+            computes per-feature <code>box_mean</code> (7,) and <code>box_std</code> (7,).
+            Applied as <code>box_norm = (box − box_mean) / box_std</code> in both the train and val loops before the forward pass — identical pattern to label normalization already in the script.
+            <code>box_mean</code> and <code>box_std</code> saved to checkpoint alongside <code>label_mean</code>/<code>label_std</code>.
+            No changes to dataset or model.
+            Note: yaw is circular (±π) so z-score is an approximation, but works well when the vehicle's heading stays in a limited arc across the sequence.
+          </td>
         </tr>
       </tbody>
     </table>
@@ -311,6 +484,8 @@
           <th>#</th>
           <th>Change</th>
           <th>Why</th>
+          <th>Status</th>
+          <th>What was added</th>
         </tr>
       </thead>
       <tbody>
@@ -318,21 +493,46 @@
           <td>13</td>
           <td><strong>Replace BEVEncoder with ResNet18 blocks</strong> (no pretrained weights — train from scratch) <span class="tag tag-medium">Medium effort</span></td>
           <td>ResNet skip connections help gradients flow through a deeper network. The current 4-layer CNN has no skip connections so gradients decay quickly. A ResNet18 backbone gives better representational capacity at similar inference cost. Pretrained weights are NOT used because the BEV channel distribution is very different from RGB ImageNet images.</td>
+          <td><span class="status status-done">&#10003; Done</span><br><small style="color:#555">Both variants available</small></td>
+          <td class="notes-cell">
+            Two implementations in <code>src/model.py</code>, selectable via <code>configs/train.yaml</code>:<br>
+            <strong>Lightweight (default, <code>bev_encoder: lightweight</code>)</strong> — depthwise-separable <code>_DSBlock</code> (DW 3×3 → PW 1×1 → BN → skip → ReLU), 4 stages + AdaptiveAvgPool + fc. ~8–9× fewer MACs than standard Conv2d. 1.83M total params.<br>
+            <strong>Original (<code>bev_encoder: resnet18</code>)</strong> — <code>torchvision.models.resnet18(weights=None)</code> backbone with final FC replaced by Linear(512, 256). No pretrained weights (BEV ≠ ImageNet). 12.0M total params.
+          </td>
         </tr>
         <tr>
           <td>14</td>
           <td><strong>Replace CropEncoder with EfficientNet-B0 or MobileNetV2</strong> (pretrained, first conv layer replaced for BEV channels) <span class="tag tag-medium">Medium effort</span></td>
           <td>The 64×64 crop is a localized object view close enough to an "image" that ImageNet spatial features (edge detectors, shape detectors) partially transfer. Pretrained weights give a better starting point than random init, which matters significantly on a small dataset.</td>
+          <td><span class="status status-done">&#10003; Done</span><br><small style="color:#555">Both variants available</small></td>
+          <td class="notes-cell">
+            Two implementations in <code>src/model.py</code>, selectable via <code>configs/train.yaml</code>:<br>
+            <strong>Lightweight (default, <code>crop_encoder: lightweight</code>)</strong> — 3-layer CNN (Conv→BN→ReLU→Pool→Dropout ×3) → fc(512→128). BatchNorm after every conv, channel Dropout after every pool. 5.84M total params.<br>
+            <strong>Original (<code>crop_encoder: efficientnet</code>)</strong> — <code>torchvision.models.efficientnet_b0(weights='IMAGENET1K_V1')</code> with final classifier replaced by Linear(1280, 128). ImageNet pretrained weights kept (3-channel BEV crop is compatible). 16.0M total params with ResNet18 BEV.
+          </td>
         </tr>
         <tr>
           <td>15</td>
           <td><strong>Add Dropout</strong> (0.1–0.2 after each block in both encoders) <span class="tag tag-low">Low effort</span></td>
           <td>With only ~5 vehicle instances (~165 training windows) the model can easily memorize the training set. Dropout forces redundant representations and is disabled at eval time — zero inference cost.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>nn.Dropout2d(dropout)</code> after every pooling stage in both encoders (channel dropout — zeros entire feature maps, more appropriate for CNNs than element-wise dropout).
+            Rate controlled by <code>dropout: 0.1</code> in <code>train.yaml</code> under <code>model:</code>.
+            Passed through <code>TemporalVelocityPredictor → BEVEncoder / CropEncoder</code>.
+            Saved in checkpoint; loaded in <code>infer.py</code> for correct model reconstruction.
+          </td>
         </tr>
         <tr>
           <td>16</td>
           <td><strong>Add BatchNorm</strong> after each conv layer <span class="tag tag-low">Low effort</span></td>
           <td>Normalizes activations during training, stabilizes gradient magnitudes, and reduces sensitivity to learning rate — especially important when input channel scales vary across BEV channels.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <strong>BEVEncoder</strong>: BatchNorm is inside <code>_DSBlock</code>, applied after the pointwise conv (before the residual add + ReLU).
+            <strong>CropEncoder</strong>: <code>nn.BatchNorm2d</code> after every Conv2d, before ReLU.
+            <code>bias=False</code> on all conv layers in both encoders since BN's β parameter makes the bias redundant, reducing parameter count.
+          </td>
         </tr>
       </tbody>
     </table>
@@ -344,6 +544,8 @@
           <th>#</th>
           <th>Change</th>
           <th>Why</th>
+          <th>Status</th>
+          <th>What was added</th>
         </tr>
       </thead>
       <tbody>
@@ -351,11 +553,15 @@
           <td>17</td>
           <td><strong>Replace GRU with a small Transformer encoder</strong> — 2 layers, 4 heads, on the (T, 416) sequence <span class="tag tag-medium">Medium effort</span></td>
           <td>GRU is sequential and compresses earlier frames into a fixed hidden state, losing fine-grained early temporal information. Transformer self-attention lets every timestep directly attend to every other. For T ≤ 7 this is equally fast at inference and more expressive.</td>
+          <td><span class="status status-pending">Pending</span></td>
+          <td class="notes-cell">—</td>
         </tr>
         <tr>
           <td>18</td>
           <td><strong>Add positional encoding</strong> to the Transformer input sequence <span class="tag tag-low">Trivial</span></td>
           <td>Without positional encoding the Transformer is permutation-invariant — it cannot distinguish frame t from frame t+1. Temporal ordering is critical for velocity since direction depends on which frame comes first.</td>
+          <td><span class="status status-pending">Pending</span></td>
+          <td class="notes-cell">—</td>
         </tr>
       </tbody>
     </table>
@@ -367,6 +573,8 @@
           <th>#</th>
           <th>Change</th>
           <th>Why</th>
+          <th>Status</th>
+          <th>What was added</th>
         </tr>
       </thead>
       <tbody>
@@ -374,11 +582,26 @@
           <td>19</td>
           <td><strong>Add learning rate scheduler</strong> — cosine decay or ReduceLROnPlateau <span class="tag tag-low">Low effort</span></td>
           <td>A fixed LR throughout training tends to oscillate near the optimum rather than converging smoothly. Decay improves final accuracy without any architecture change.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>CosineAnnealingLR(T_max=EPOCHS, eta_min=1e-7)</code> (default) or
+            <code>ReduceLROnPlateau(patience=5, factor=0.5)</code> selected via
+            <code>scheduler: cosine|plateau</code> in <code>train.yaml</code>.
+            Stepped after each epoch (plateau variant receives <code>val_loss</code>).
+            Current LR printed each epoch. Scheduler state saved in checkpoint.
+          </td>
         </tr>
         <tr>
           <td>20</td>
           <td><strong>Add gradient clipping</strong> — <code>torch.nn.utils.clip_grad_norm_</code> <span class="tag tag-low">Trivial</span></td>
           <td>GRU and Transformer both suffer from exploding gradients on small datasets. Clipping prevents single bad batches from blowing up the weights and destabilizing training.</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)</code> called after
+            <code>loss.backward()</code> and before <code>optim.step()</code>.
+            Controlled by <code>grad_clip: 1.0</code> in <code>train.yaml</code>
+            (set to <code>0</code> to disable).
+          </td>
         </tr>
       </tbody>
     </table>
@@ -394,23 +617,151 @@
           <th>#</th>
           <th>Change</th>
           <th>Why</th>
+          <th>Status</th>
+          <th>What was added</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td>21</td>
-          <td><strong>Real Δt between frames</strong> — from <code>timestamp</code> field in metadata (microseconds → seconds) <span class="tag tag-low">Low effort</span></td>
-          <td>nuScenes keyframes are nominally 0.5 s apart but this can vary slightly. Using real Δt makes any position-derivative computation exact rather than approximate, and gives the model explicit temporal scale information.</td>
+          <td><strong>Actual time gap between consecutive frames</strong> — read the <code>timestamp</code> field from metadata (stored in microseconds, convert to seconds) <span class="tag tag-low">Low effort</span></td>
+          <td>
+            nuScenes keyframes are roughly 0.5 seconds apart, but the exact interval varies slightly.
+            Currently the model has no idea how much time passed between frame <em>t</em> and frame <em>t+1</em>
+            — it implicitly assumes a fixed interval.
+            Passing the real time gap as an extra scalar input per frame makes any
+            motion computation (how fast the vehicle moved between frames) exact rather
+            than approximate, and gives the GRU explicit information about temporal scale.
+          </td>
+          <td><span class="status status-pending">Pending</span></td>
+          <td class="notes-cell">—</td>
         </tr>
         <tr>
           <td>22</td>
-          <td><strong>Explicit velocity delta features</strong> — Δx/Δt, Δy/Δt computed from consecutive box positions in each window <span class="tag tag-low">Low effort</span></td>
-          <td>Velocity is by definition position derivative. On a small dataset the model may struggle to discover this implicitly from raw positions. Providing it directly removes that burden and gives the GRU/Transformer a strong prior to build on. Most useful if box params are not yet well normalized.</td>
+          <td><strong>Hand-computed speed estimate from box motion</strong> — for each pair of consecutive frames, compute how far the vehicle's bounding box centre moved divided by the time gap to get an approximate (vx, vy) <span class="tag tag-low">Low effort</span></td>
+          <td>
+            Velocity is, by definition, how far something moved divided by the time it took.
+            Currently the model is given raw (x, y) positions across frames and must figure out
+            the velocity itself — a relationship that is easy to compute but may be hard to learn
+            reliably from a small dataset.
+            Providing the pre-computed estimate (position change ÷ time gap) as two extra input
+            scalars per frame gives the GRU a strong starting signal and removes the need to
+            discover this arithmetic implicitly.
+          </td>
+          <td><span class="status status-pending">Pending</span></td>
+          <td class="notes-cell">—</td>
         </tr>
         <tr>
           <td>23</td>
           <td><strong>Distance-to-ego as an explicit feature</strong> — already stored in metadata as <code>distance_to_ego</code> <span class="tag tag-low">Trivial</span></td>
           <td>Distance affects how many LiDAR points hit the vehicle (BEV quality degrades at range) and is a useful confidence signal. The model currently has no direct signal about how reliable the BEV representation is for a given sample.</td>
+          <td><span class="status status-skip">Will not implement</span></td>
+          <td class="notes-cell">
+            Distance is <code>sqrt(x²+y²)</code> from the box center, which is already
+            present in the <code>(x,&nbsp;y)</code> box features. After normalization (#12)
+            the model can derive this trivially. Adding it explicitly provides no new
+            information and is not worth the added complexity.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ================================================================== -->
+  <section>
+    <h2>4. Data Scale &amp; Evaluation</h2>
+    <p style="font-size:0.9rem;color:#555;margin-bottom:1rem;">
+      The two improvements below are not model-level tweaks — they are <strong>prerequisites for
+      meaningful results</strong>. Everything else in this list is trained and evaluated on the
+      nuScenes <em>mini</em> split (~10 scenes, ~16 annotated vehicle instances) with a
+      same-scene temporal val split. Both issues must be addressed before benchmark numbers
+      are comparable to published work.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Change</th>
+          <th>Why</th>
+          <th>Status</th>
+          <th>What was added</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>24</td>
+          <td>
+            <strong>Train on the full nuScenes dataset</strong> instead of the mini split
+            <span class="tag tag-low">Effort: data pipeline only</span>
+          </td>
+          <td>
+            The mini dataset has ~10 scenes and ~16 tracked vehicle instances, producing only
+            ~10 training windows with the current <code>val_last_n=5</code> setting.
+            This is far too small for any model to generalise — the network essentially
+            memorises a handful of trajectories.
+            The full nuScenes training split has 700 scenes and thousands of annotated
+            vehicle instances, which is the minimum needed to draw reliable conclusions
+            about model accuracy. No code changes are required — only re-running
+            <code>scripts/save_bev.py</code> and <code>scripts/train.py</code> pointing at
+            the full dataset directory.
+          </td>
+          <td><span class="status status-pending">Pending</span></td>
+          <td class="notes-cell">
+            Steps:<br>
+            1. Download the full nuScenes <em>trainval</em> split (~300 GB).<br>
+            2. Update <code>data_dir</code> and <code>meta_path</code> in
+               <code>configs/train.yaml</code> to point at the new directory.<br>
+            3. Re-run <code>python3 scripts/save_bev.py</code> to regenerate BEV/crop/label files.<br>
+            4. Re-run <code>python3 scripts/train.py</code>.<br>
+            No changes to <code>src/</code> or <code>configs/</code> are needed beyond the path update.
+          </td>
+        </tr>
+        <tr>
+          <td>25</td>
+          <td>
+            <strong>Switch to a scene-level train/val/test split</strong> — hold out
+            entire scenes for validation and testing rather than just the last few frames
+            of the same scenes used for training
+            <span class="tag tag-medium">Medium effort</span>
+          </td>
+          <td>
+            <strong>Current split (temporal within scene):</strong> for every
+            <code>(scene, instance)</code> pair, the last <code>val_last_n</code> frames
+            become the val set and all earlier frames become the train set
+            (<code>src/dataset.py</code> lines 36–53). This means the model has already
+            seen the same road, lighting, sensor placement, and ego trajectory during
+            training — only the final few timesteps are held back. The gap of
+            <code>T−1</code> frames at the boundary prevents direct window overlap, but
+            the scenes are still shared, so val loss measures interpolation, not
+            generalisation.<br><br>
+            <strong>Correct split (scene-level):</strong> assign whole scene tokens to
+            train / val / test buckets before any processing. Val and test scenes are never
+            seen during training. This is the standard evaluation protocol in autonomous
+            driving literature and is required to make accuracy numbers meaningful.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <strong>Implemented.</strong><br><br>
+            <strong><code>src/dataset.py</code></strong> — added optional
+            <code>split_scenes</code> parameter to <code>BEVVelocityDataset</code>.
+            When provided, all T-windows from scenes in the set are included; the
+            temporal boundary logic is bypassed entirely.<br><br>
+            <strong><code>scripts/train.py</code></strong> — reads
+            <code>split_mode</code> (<code>scene</code> or <code>temporal</code>) and
+            <code>nuscenes_version</code> (<code>mini</code> or <code>full</code>) from
+            the config. When <code>split_mode: scene</code>, calls
+            <code>nuscenes.utils.splits.create_splits_scenes()</code> to get the
+            official nuScenes <code>train</code> / <code>val</code> scene lists and
+            passes them to both dataset constructors. The checkpoint now saves
+            <code>split_mode</code> and <code>val_scenes</code>.<br><br>
+            <strong><code>scripts/infer.py</code></strong> — reads
+            <code>split_mode</code> and <code>val_scenes</code> from the checkpoint and
+            passes <code>split_scenes=VAL_SCENES</code> to the dataset, ensuring
+            inference evaluates on the exact same val set used during training.<br><br>
+            <strong><code>configs/train.yaml</code></strong> — default is now
+            <code>split_mode: scene</code> with <code>nuscenes_version: full</code>.
+          </td>
         </tr>
       </tbody>
     </table>
@@ -420,7 +771,14 @@
   <section>
     <h2>Suggested Implementation Order</h2>
     <div class="priority-section">
+      <p style="font-size:0.88rem;color:#c0392b;margin-bottom:0.8rem;">
+        <strong>Note:</strong> #24 and #25 are listed first because they are prerequisites for
+        trustworthy benchmark numbers — all other improvements should ultimately be evaluated
+        on a proper scene-level split over the full dataset.
+      </p>
       <ol>
+        <li><strong>#24</strong> — Full dataset training (mini → full nuScenes) → enough data for the model to generalise</li>
+        <li><strong>#25</strong> — Scene-level train/val/test split → val loss measures generalisation, not interpolation within known scenes</li>
         <li><strong>#6</strong> — Ego-motion compensation → biggest impact on temporal BEV signal quality</li>
         <li><strong>#10</strong> — Fixed-reference crop → directly encodes vehicle trajectory in the crop stack</li>
         <li><strong>#9</strong> — Rotation-aligned crop → removes heading variability</li>
@@ -431,8 +789,9 @@
         <li><strong>#13–14</strong> — ResNet18 BEV encoder + EfficientNet crop encoder → better spatial features</li>
         <li><strong>#15–16</strong> — Dropout + BatchNorm → regularization on small dataset</li>
         <li><strong>#19–20</strong> — LR scheduler + gradient clipping → training stability</li>
-        <li><strong>#21–23</strong> — Additional inputs (Δt, Δx/Δt, distance) → explicit informative signals</li>
-        <li><strong>#5</strong> — Per-channel BEV normalization → prerequisite for clean CNN training</li>
+        <li><strong>#21–22</strong> — Actual frame time gap + hand-computed speed from box motion → explicit informative signals (#23 will not implement)</li>
+        <li><strong>#5</strong> — Per-channel BEV normalization → prerequisite for clean CNN training, more important with #26</li>
+        <li><strong>#26</strong> — Height-sliced BEV → preserves vertical structure; combine with #1–3 for richest representation</li>
         <li><strong>#7</strong> — LiDAR sweep accumulation → densest possible BEV, most involved change</li>
         <li><strong>#11</strong> — Multi-scale crop → optional, adds model complexity</li>
       </ol>
@@ -520,7 +879,10 @@
           <li><span class="ref">#4</span> Z-range filtering</li>
           <li><span class="ref">#8</span> Larger crop window (10 m → 16 m)</li>
           <li><span class="ref">#7</span> LiDAR sweep accumulation</li>
+          <li><span class="ref">#26</span> Height-sliced BEV (N height bins → richer vertical structure) — requires updating <code>bev_channels</code> in config and first conv layer</li>
           <li><span class="ref">#5</span> Per-channel BEV normalization (stats stored in checkpoint)</li>
+          <li><span class="ref">#24</span> Full dataset training — re-run pipeline, no inference change</li>
+          <li><span class="ref">#25</span> Scene-level split — dataset code change only, zero inference cost</li>
         </ul>
       </div>
 
@@ -534,8 +896,8 @@
           <li><span class="ref">#17–18</span> Transformer + positional encoding — for T ≤ 7, fully parallelizable and not the bottleneck</li>
           <li><span class="ref">#19</span> LR scheduler — training only, no inference impact</li>
           <li><span class="ref">#20</span> Gradient clipping — training only, no inference impact</li>
-          <li><span class="ref">#21</span> Real Δt — one scalar per frame, trivial</li>
-          <li><span class="ref">#22</span> Explicit Δx/Δt, Δy/Δt — two scalars per frame, trivial</li>
+          <li><span class="ref">#21</span> Actual frame time gap — one scalar per frame, trivial</li>
+          <li><span class="ref">#22</span> Hand-computed speed estimate (position change ÷ time gap) — two scalars per frame, trivial</li>
           <li><span class="ref">#23</span> Distance-to-ego — one scalar per sample, trivial</li>
         </ul>
       </div>
@@ -550,86 +912,114 @@
           <th>Change</th>
           <th>Replaces / Notes</th>
           <th>Inference cost change</th>
+          <th>Status</th>
         </tr>
       </thead>
       <tbody>
+        <tr>
+          <td style="color:#c0392b;font-weight:700">★</td>
+          <td>Scale up to the full nuScenes trainval dataset (#24)</td>
+          <td>Re-run <code>save_bev.py</code> + <code>train.py</code> with updated paths — no code changes</td>
+          <td><strong style="color:#27ae60">Zero</strong></td>
+          <td><span class="status status-pending">Pending</span></td>
+        </tr>
+        <tr>
+          <td style="color:#c0392b;font-weight:700">★</td>
+          <td>Scene-level train/val/test split (#25)</td>
+          <td>Added <code>split_scenes</code> param to <code>BEVVelocityDataset</code>; <code>train.py</code> uses official nuScenes scene lists; checkpoint saves <code>val_scenes</code>; <code>infer.py</code> restores them</td>
+          <td><strong style="color:#27ae60">Zero</strong></td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+        </tr>
         <tr>
           <td>1</td>
           <td>All <code>save_bev.py</code> improvements: ego-motion comp, fixed-reference crop, rotation-aligned crop, new BEV channels, larger crop window (#1–10)</td>
           <td>No model change needed</td>
           <td><strong style="color:#27ae60">Zero</strong></td>
+          <td><span class="status status-done">&#10003; Done</span><br><small style="color:#555">#1–7, #9, #10, #11 done; #8 pending</small></td>
         </tr>
         <tr>
           <td>2</td>
           <td>Normalize box params + BEV channels (#5, #12)</td>
           <td>—</td>
           <td><strong style="color:#27ae60">Zero</strong></td>
+          <td><span class="status status-pending">Pending</span></td>
         </tr>
         <tr>
           <td>3</td>
           <td>Transformer encoder + positional encoding (#17, #18)</td>
           <td>Replaces GRU</td>
           <td><strong style="color:#27ae60">Negligible</strong></td>
+          <td><span class="status status-pending">Pending</span></td>
         </tr>
         <tr>
           <td>4</td>
-          <td>Depthwise separable BEV encoder with skip connections (revised #13)</td>
-          <td>Replaces ResNet18 proposal — lighter than current CNN</td>
-          <td><strong style="color:#27ae60">Faster than current</strong></td>
+          <td>Depthwise separable BEV encoder with skip connections (revised #13) + ResNet18 / EfficientNet-B0 originals</td>
+          <td>Lightweight DS-block encoder is default (<code>bev_encoder: lightweight</code>); ResNet18 via <code>bev_encoder: resnet18</code>; EfficientNet-B0 via <code>crop_encoder: efficientnet</code> — all selectable without code changes</td>
+          <td><strong style="color:#27ae60">Lightweight faster; heavier for accuracy comparison</strong></td>
+          <td><span class="status status-done">&#10003; Done</span></td>
         </tr>
         <tr>
           <td>5</td>
           <td>BatchNorm + Dropout for both encoders (#15, #16)</td>
           <td>—</td>
           <td><strong style="color:#27ae60">Negligible</strong></td>
+          <td><span class="status status-done">&#10003; Done</span></td>
         </tr>
         <tr>
           <td>6</td>
           <td>LR scheduler + gradient clipping (#19, #20)</td>
           <td>Training only</td>
           <td><strong style="color:#27ae60">Zero</strong></td>
+          <td><span class="status status-done">&#10003; Done</span></td>
         </tr>
         <tr>
           <td>7</td>
-          <td>Additional inputs: Δt, Δx/Δt, distance (#21–23)</td>
+          <td>Additional inputs: actual frame time gap + hand-computed speed estimate from box motion (#21–22; #23 will not implement)</td>
           <td>—</td>
           <td><strong style="color:#27ae60">Negligible</strong></td>
+          <td><span class="status status-pending">Pending</span><br><small style="color:#555">#23 will not implement</small></td>
         </tr>
         <tr>
           <td>8</td>
           <td>BEV resolution reduction: 500×500 → 250×250 (new)</td>
           <td>Speed/accuracy tradeoff knob — test empirically</td>
           <td><strong style="color:#27ae60">4× faster BEV encode</strong></td>
+          <td><span class="status status-pending">Pending</span></td>
         </tr>
         <tr>
           <td>9</td>
           <td>T ablation study (T = 3, 4, 5, 7) — measure latency at each</td>
           <td>Choose T based on latency budget</td>
           <td>Linear in T</td>
+          <td><span class="status status-pending">Pending</span></td>
         </tr>
         <tr>
           <td>10</td>
           <td>LiDAR sweep accumulation (#7)</td>
           <td>Offline only — no inference cost</td>
           <td><strong style="color:#27ae60">Zero</strong></td>
+          <td><span class="status status-pending">Pending</span></td>
         </tr>
         <tr>
           <td>—</td>
-          <td style="color:#c0392b;">ResNet18 BEV encoder (#13 original)</td>
-          <td style="color:#c0392b;">Dropped — use depthwise separable blocks instead</td>
-          <td style="color:#c0392b;">Would have been slower</td>
+          <td>ResNet18 BEV encoder (#13 original)</td>
+          <td>Available via <code>bev_encoder: resnet18</code> in config; 12M params vs 1.8M lightweight; train from scratch (no pretrained)</td>
+          <td>~6–7× more params; slower per epoch</td>
+          <td><span class="status status-done">Done</span></td>
         </tr>
         <tr>
           <td>—</td>
-          <td style="color:#c0392b;">EfficientNet crop encoder (#14)</td>
-          <td style="color:#c0392b;">Dropped — keep lightweight custom CNN</td>
-          <td style="color:#c0392b;">Would have been slower</td>
+          <td>EfficientNet-B0 crop encoder (#14 original)</td>
+          <td>Available via <code>crop_encoder: efficientnet</code> in config; ImageNet pretrained weights; 5.8M params vs 1.8M lightweight</td>
+          <td>Pretrained features; slower inference</td>
+          <td><span class="status status-done">Done</span></td>
         </tr>
         <tr>
           <td>—</td>
           <td style="color:#c0392b;">Multi-scale crop (#11)</td>
           <td style="color:#c0392b;">Dropped — doubles crop encoder cost</td>
           <td style="color:#c0392b;">Would have been 2× crop cost</td>
+          <td>—</td>
         </tr>
       </tbody>
     </table>
