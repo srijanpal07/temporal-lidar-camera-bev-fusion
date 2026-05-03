@@ -383,6 +383,101 @@
             to <code>configs/train.yaml</code> and read in <code>scripts/train.py</code>.
           </td>
         </tr>
+        <tr>
+          <td>27</td>
+          <td>
+            <strong>Sub-keyframe BEVs (split-sweep)</strong> — split the accumulated
+            LiDAR sweeps into two half-windows per keyframe (near: sweeps 0–4,
+            far: sweeps 5–9) and feed both to the model as additional temporal frames
+            <span class="tag tag-high">High impact</span>
+          </td>
+          <td>
+            At 2 Hz keyframes the model gets 3 BEV snapshots 0.5 s apart. Dynamics
+            within that 0.5 s window (braking, lane change onset) are invisible.
+            Splitting the 10 accumulated sweeps into two 5-sweep half-windows exposes
+            intra-keyframe motion: a vehicle at 10 m/s moves 2.5 m between the far and
+            near sub-frames, directly visible as a positional shift in the BEV.
+            This gives the GRU 2T temporal observations at ~0.25 s resolution without
+            any extra sensor data or annotation.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>N_SWEEPS_NEAR = N_SWEEPS // 2 = 5</code> constant added to
+            <code>save_bev.py</code>.<br>
+            <code>accumulate_sweeps()</code> extended with a <code>skip</code> parameter
+            to collect sweeps starting from an offset into the sweep chain — used to
+            build the far half-window.<br>
+            <code>full_bevs/{fname}.npy</code> now stores the <strong>near</strong>
+            BEV (sweeps 0–4); <code>full_bevs_far/{fname}.npy</code> stores the
+            <strong>far</strong> BEV (sweeps 5–9).<br>
+            <code>BEVVelocityDataset</code> accepts <code>use_subframes=True</code>:
+            loads both files per keyframe and interleaves them
+            [far₀, near₀, far₁, near₁, …] so the temporal sequence length becomes
+            2T.<br>
+            Model receives <code>T=T*2</code>; all other architecture stays identical.<br>
+            Config key: <code>data.use_subframes: false</code> (opt-in).
+            <strong>Requires re-running <code>save_bev.py</code></strong> to regenerate
+            BEV files.
+          </td>
+        </tr>
+        <tr>
+          <td>28</td>
+          <td>
+            <strong>Delta-BEV channels</strong> — append the frame-to-frame BEV
+            difference as extra channels, giving the model an explicit motion signal
+            <span class="tag tag-medium">Medium impact</span>
+          </td>
+          <td>
+            The GRU implicitly learns motion from the BEV sequence, but must discover
+            the subtraction relationship. A delta channel (<code>BEV[t] − BEV[t−1]</code>)
+            makes motion explicit: static background cancels to zero, moving objects
+            produce non-zero activations. This is analogous to optical flow for
+            RGB video — a free motion prior that reduces what the model must learn.
+            Computed on-the-fly in <code>dataset.py</code>; no extra disk storage needed.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            Implemented in <code>BEVVelocityDataset.__getitem__</code>.<br>
+            After loading the T-frame BEV stack, reshape to (T_eff, C, H, W), compute
+            <code>delta[t] = bev[t] − bev[t−1]</code> (zero for the first frame), then
+            concatenate original and delta along the channel axis →
+            shape becomes (T_eff, 2C, H, W) → flattened to (T_eff·2C, H, W).<br>
+            <code>train.py</code> computes <code>BEV_CH_MODEL = BEV_CHANNELS * 2</code>
+            when <code>delta_bev=True</code> and passes it to the model as
+            <code>bev_channels</code> — no architecture change needed.<br>
+            Config key: <code>data.delta_bev: false</code> (opt-in).
+            No disk changes required.
+          </td>
+        </tr>
+        <tr>
+          <td>29</td>
+          <td>
+            <strong>Shorter sweep window for crop extraction</strong> — build crops
+            from only 3 LiDAR sweeps instead of 10, keeping the target vehicle sharp
+            rather than smeared
+            <span class="tag tag-low">Low effort</span>
+          </td>
+          <td>
+            The full BEV benefits from 10 accumulated sweeps (dense background structure).
+            But for the crop, which is centred on the target vehicle, accumulating 10
+            sweeps (~0.5 s) smears a 10 m/s vehicle by 5 m — roughly 25 pixels at
+            0.2 m/px. The crop encoder is trying to characterise the object's shape and
+            speed, not background density. Using 3 sweeps (~0.15 s) reduces smear to
+            ~1.5 m (7 px) while retaining enough points for a clear vehicle outline.
+            The full BEV (fed to BEVEncoder) is unchanged.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>N_SWEEPS_CROP = 3</code> constant added to <code>save_bev.py</code>.<br>
+            In <code>_run_instance()</code>, a separate short-sweep point cloud
+            <code>pts_crop = accumulate_sweeps(..., N_SWEEPS_CROP)</code> is built
+            alongside the near/far BEVs. Crops are extracted from
+            <code>bev_crop = build_bev(pts_crop)</code> rather than the full accumulated
+            BEV.<br>
+            <strong>Requires re-running <code>save_bev.py</code></strong> to regenerate
+            crop files. No model or dataset code changes needed.
+          </td>
+        </tr>
       </tbody>
     </table>
 
@@ -402,8 +497,13 @@
           <td>8</td>
           <td><strong>Increase crop window from 10 m to 16 m</strong> — extracts 80 px then downsamples to 64 px <span class="tag tag-low">Low effort</span></td>
           <td>Current 10 m window extracts exactly 50 px then <em>upsamples</em> to 64 px — fabricating pixels. At 16 m you extract 80 px then <em>downsample</em> to 64 px, which is information compression not inflation. Also shows more local road/lane context around the vehicle.</td>
-          <td><span class="status status-pending">Pending</span></td>
-          <td class="notes-cell">—</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>CROP_METRIC_SIZE = 16.0</code> in <code>save_bev.py</code> (was 10.0).
+            At 0.2 m/px this extracts an 80×80 patch which PIL downsamples to 64×64 —
+            information compression rather than upsampling inflation.
+            <strong>Requires re-running <code>save_bev.py --batch</code></strong> to regenerate crop files.
+          </td>
         </tr>
         <tr>
           <td>9</td>
@@ -553,15 +653,27 @@
           <td>17</td>
           <td><strong>Replace GRU with a small Transformer encoder</strong> — 2 layers, 4 heads, on the (T, 416) sequence <span class="tag tag-medium">Medium effort</span></td>
           <td>GRU is sequential and compresses earlier frames into a fixed hidden state, losing fine-grained early temporal information. Transformer self-attention lets every timestep directly attend to every other. For T ≤ 7 this is equally fast at inference and more expressive.</td>
-          <td><span class="status status-pending">Pending</span></td>
-          <td class="notes-cell">—</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>nn.TransformerEncoderLayer(d_model=416, nhead=4, dim_feedforward=512, batch_first=True)</code>
+            wrapped in <code>nn.TransformerEncoder(num_layers=2)</code> added to <code>src/model.py</code>.
+            Last-token output projected to <code>hidden_size</code> via <code>temporal_proj</code>
+            so the prediction head is identical for both paths.<br>
+            Selectable via <code>model.temporal_model: gru | transformer</code> in <code>configs/train.yaml</code>.
+            GRU: 1.84 M params. Transformer: 3.70 M params.
+          </td>
         </tr>
         <tr>
           <td>18</td>
           <td><strong>Add positional encoding</strong> to the Transformer input sequence <span class="tag tag-low">Trivial</span></td>
           <td>Without positional encoding the Transformer is permutation-invariant — it cannot distinguish frame t from frame t+1. Temporal ordering is critical for velocity since direction depends on which frame comes first.</td>
-          <td><span class="status status-pending">Pending</span></td>
-          <td class="notes-cell">—</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>_LearnedPositionalEncoding(d_model, max_len=64)</code> using
+            <code>nn.Embedding(max_len, d_model)</code> — embeddings are learned end-to-end
+            rather than fixed sinusoids, letting the model adapt the temporal scale to the data.
+            Applied before the TransformerEncoder in the forward pass.
+          </td>
         </tr>
       </tbody>
     </table>
@@ -633,8 +745,21 @@
             motion computation (how fast the vehicle moved between frames) exact rather
             than approximate, and gives the GRU explicit information about temporal scale.
           </td>
-          <td><span class="status status-pending">Pending</span></td>
-          <td class="notes-cell">—</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell" rowspan="2">
+            Implemented together as <code>add_kinematics: true</code> in <code>configs/train.yaml</code>.<br><br>
+            <strong><code>src/dataset.py</code></strong> — for each frame <em>t</em> in a window,
+            appends <code>[dt, vx̂, vŷ]</code> to the 7 static box features → <code>box_dim = 10</code>.<br>
+            <code>dt = (timestamp[t] − timestamp[t−1]) / 1e6</code> seconds (clamped to ≥ 0.1 s).<br>
+            <code>vx̂, vŷ = (center_ref[t] − center_ref[t−1]) / dt</code> in the reference LiDAR frame
+            (same coordinate system as the ground-truth label).<br>
+            Frame 0 uses the forward difference (same dt/velocity as frame 1) to avoid a zero discontinuity.<br><br>
+            <strong><code>scripts/train.py</code></strong> — <code>BOX_DIM = base_box_dim + 3</code> when
+            <code>add_kinematics=True</code>; normalization stats collected for all 10 features.
+            Saved in checkpoint as <code>add_kinematics</code> and <code>box_dim=10</code>.<br><br>
+            <strong><code>scripts/infer.py</code></strong> — loads <code>add_kinematics</code> from
+            checkpoint and passes it to the dataset constructor.
+          </td>
         </tr>
         <tr>
           <td>22</td>
@@ -648,8 +773,7 @@
             scalars per frame gives the GRU a strong starting signal and removes the need to
             discover this arithmetic implicitly.
           </td>
-          <td><span class="status status-pending">Pending</span></td>
-          <td class="notes-cell">—</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
         </tr>
         <tr>
           <td>23</td>
@@ -761,6 +885,44 @@
             inference evaluates on the exact same val set used during training.<br><br>
             <strong><code>configs/train.yaml</code></strong> — default is now
             <code>split_mode: scene</code> with <code>nuscenes_version: full</code>.
+          </td>
+        </tr>
+        <tr>
+          <td>30</td>
+          <td>
+            <strong>Per-frame speed band filter in <code>filter_dataset.py</code></strong>
+            — require <em>every</em> frame of a qualifying instance to have speed
+            ≥ 0.5 m/s (not just the mean) and ≤ 10.0 m/s
+            <span class="tag tag-low">Low effort</span>
+          </td>
+          <td>
+            <strong>Min-speed change:</strong> the old average-speed filter let through
+            instances that are mostly moving but stop briefly (e.g. at traffic lights).
+            Those stopped frames appear in the dataset with ground-truth velocity ≈ 0 m/s,
+            which biases the model toward predicting the training mean (~2–3 m/s) for
+            all inputs. Requiring every frame to be ≥ 0.5 m/s eliminates these frames
+            at the source — the model's training distribution no longer contains
+            near-zero labels mixed with high-speed labels from the same instance.<br><br>
+            <strong>Max-speed change:</strong> instances exceeding 10 m/s in any frame
+            are likely motorway traffic — a regime with very different scene geometry,
+            lane widths, and inter-vehicle spacing from the urban driving the model is
+            intended for. Including them adds out-of-distribution samples that increase
+            label variance without improving urban generalisation. All speeds are
+            <strong>absolute (global frame)</strong>, not relative to the ego vehicle.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>MIN_SPEED = 0.5</code> check changed from
+            <code>avg_speed &lt; MIN_SPEED</code> to <code>min_speed &lt; MIN_SPEED</code>.<br>
+            <code>MAX_SPEED = 10.0</code> constant added; filter skips instance if
+            <code>max_speed &gt; MAX_SPEED</code>.<br>
+            Result dict now stores <code>min_speed_mps</code>, <code>max_speed_mps</code>,
+            and <code>avg_speed_mps</code>.<br>
+            CSV columns updated to include all three speed statistics.<br>
+            Print table updated to show Min / Max / Avg columns.<br>
+            <strong>Requires re-running <code>filter_dataset.py</code> and
+            <code>save_bev.py --batch</code></strong> to regenerate the qualifying
+            instance list and BEV files.
           </td>
         </tr>
       </tbody>
@@ -883,6 +1045,9 @@
           <li><span class="ref">#5</span> Per-channel BEV normalization (stats stored in checkpoint)</li>
           <li><span class="ref">#24</span> Full dataset training — re-run pipeline, no inference change</li>
           <li><span class="ref">#25</span> Scene-level split — dataset code change only, zero inference cost</li>
+          <li><span class="ref">#27</span> Sub-keyframe BEVs — offline BEV split, zero inference overhead per keyframe</li>
+          <li><span class="ref">#28</span> Delta-BEV channels — computed in dataset loader, no extra disk or model params</li>
+          <li><span class="ref">#29</span> Shorter crop sweep window — offline crop rebuild only</li>
         </ul>
       </div>
 

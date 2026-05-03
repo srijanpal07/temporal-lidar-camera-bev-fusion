@@ -1,32 +1,35 @@
 """
-Filters the nuScenes mini dataset to find vehicle.car instances that are
+Filters the nuScenes dataset to find vehicle.car instances that are
 persistently visible in front cameras across every frame of a scene and
-are moving above a minimum speed threshold.
+move within a target speed band in every frame.
 
 Usage:
-    python filter_dataset.py
+    python filter_dataset.py [--version mini|full]
 
     Output is printed to stdout as a table:
-        Scene | Instance Token | Avg Speed (m/s) | Frames
-
-Arguments:
-    None — runs across all scenes in the dataset automatically.
+        Scene | Instance Token | Min Speed (m/s) | Max Speed (m/s) | Frames
 
 Filtering criteria:
     1. Visible in at least one of CAM_FRONT, CAM_FRONT_LEFT, CAM_FRONT_RIGHT
        in EVERY frame of the scene (BoxVisibility.ANY).
-    2. Average speed across frames > MIN_SPEED (0.5 m/s) — excludes parked
-       or stationary vehicles.
+    2. Minimum per-frame speed >= MIN_SPEED (0.5 m/s) — every frame must be
+       above this threshold, not just the average.  Eliminates instances that
+       stop at traffic lights and then resume — those create near-zero ground-
+       truth labels that bias the model toward predicting the training mean.
+    3. Maximum per-frame speed <= MAX_SPEED (10.0 m/s) — excludes vehicles
+       that are likely moving on a motorway at highway speed, which is a very
+       different regime from urban driving and may have noisy annotations.
+
+All speeds are in the global (world) frame — absolute, not relative to ego.
 
 Output fields per qualifying instance:
     instance_token  : persistent ID constant across all frames for that object
-    avg_speed_mps   : mean horizontal speed (m/s), NaN boundary frames excluded
+    min_speed_mps   : minimum per-frame speed (m/s), NaN boundary frames excluded
+    max_speed_mps   : maximum per-frame speed (m/s)
+    avg_speed_mps   : mean per-frame speed (m/s)
     num_frames      : number of frames the instance appears in
-    ann_tokens      : per-frame annotation tokens for further lookups
 
 Requirements: nuScenes devkit  (pip install nuscenes-devkit)
-Dataset must be present at:
-    <project_root>/datasets/raw/  (version v1.0-mini)
 """
 
 import argparse
@@ -51,15 +54,17 @@ args = parser.parse_args()
 cfg  = CONFIGS[args.version]
 nusc = NuScenes(version=cfg["version"], dataroot=cfg["dataroot"], verbose=False)
 
-FRONT_CAMERAS = ['CAM_FRONT', 'CAM_FRONT_LEFT', 'CAM_FRONT_RIGHT']
-MIN_SPEED     = 0.5   # m/s — below this is considered stationary
+ALL_CAMERAS = ['CAM_FRONT', 'CAM_FRONT_LEFT', 'CAM_FRONT_RIGHT',
+               'CAM_BACK',  'CAM_BACK_LEFT',  'CAM_BACK_RIGHT']
+MIN_SPEED     = 0.5   # m/s — every frame must be at or above this (not just mean)
+MAX_SPEED     = 10.0  # m/s — every frame must be at or below this
 MIN_FRAMES    = 39    # instance must appear in at least this many frames
 MAX_DIST      = 50.0  # metres — instance must be within this range in every frame
 
 def get_front_visible_car_tokens(nusc, sample):
-    """Return set of ann_tokens for vehicle.car visible in any front camera."""
+    """Return set of ann_tokens for vehicle.car visible in any camera."""
     visible_tokens = set()
-    for cam in FRONT_CAMERAS:
+    for cam in ALL_CAMERAS:
         cam_token = sample['data'][cam]
         cam_data  = nusc.get('sample_data', cam_token)
         cam_calib = nusc.get('calibrated_sensor', cam_data['calibrated_sensor_token'])
@@ -77,7 +82,7 @@ def find_persistent_front_vehicles(nusc, scene):
     """
     Find vehicle.car instances that are:
     1. Visible in front cameras in EVERY frame of the scene
-    2. Moving (average speed > MIN_SPEED)
+    2. Every frame speed >= MIN_SPEED and <= MAX_SPEED
     
     Returns list of (instance_token, frame_data) for qualifying vehicles.
     """
@@ -114,7 +119,7 @@ def find_persistent_front_vehicles(nusc, scene):
     if not persistent_instances:
         return []
 
-    # Now filter by: must be moving
+    # Now filter by speed band: min >= MIN_SPEED and max <= MAX_SPEED
     results = []
     for inst_token in persistent_instances:
         # Collect all annotations for this instance in this scene
@@ -141,7 +146,7 @@ def find_persistent_front_vehicles(nusc, scene):
         if too_far:
             continue
 
-        # Compute average speed across frames (skip NaN boundary frames)
+        # Compute per-frame speeds (skip NaN boundary frames)
         speeds = []
         for ann_token in ann_tokens_in_scene:
             vel = nusc.box_velocity(ann_token)
@@ -152,15 +157,22 @@ def find_persistent_front_vehicles(nusc, scene):
         if not speeds:
             continue
 
+        min_speed = min(speeds)
+        max_speed = max(speeds)
         avg_speed = np.mean(speeds)
-        if avg_speed < MIN_SPEED:
-            continue  # skip stationary/parked vehicles
+
+        if min_speed < MIN_SPEED:
+            continue  # at least one frame is near-stationary — skip
+        if max_speed > MAX_SPEED:
+            continue  # at least one frame exceeds the speed cap — skip
 
         if len(ann_tokens_in_scene) < MIN_FRAMES:
             continue  # skip instances not present in enough frames
 
         results.append({
             'instance_token': inst_token,
+            'min_speed_mps':  round(min_speed, 3),
+            'max_speed_mps':  round(max_speed, 3),
             'avg_speed_mps':  round(avg_speed, 3),
             'num_frames':     len(ann_tokens_in_scene),
             'ann_tokens':     ann_tokens_in_scene
@@ -170,8 +182,8 @@ def find_persistent_front_vehicles(nusc, scene):
 
 
 # --- Run across all scenes ---
-print(f"{'Scene':<15} {'--instance':<12} {'Avg Speed (m/s)':>16} {'Frames':>8}")
-print("-" * 55)
+print(f"{'Scene':<15} {'--instance':<12} {'Min (m/s)':>10} {'Max (m/s)':>10} {'Avg (m/s)':>10} {'Frames':>8}")
+print("-" * 70)
 
 qualifying = []
 for scene in nusc.scene:
@@ -179,19 +191,28 @@ for scene in nusc.scene:
     for r in results:
         short_id = r['instance_token'][-4:]
         print(f"{scene['name']:<15} {short_id:<12} "
-              f"{r['avg_speed_mps']:>16.2f}  {r['num_frames']:>6}")
+              f"{r['min_speed_mps']:>10.2f}  {r['max_speed_mps']:>10.2f}  "
+              f"{r['avg_speed_mps']:>10.2f}  {r['num_frames']:>6}")
         qualifying.append({'scene': scene['name'], **r})
 
 print(f"\nTotal qualifying instances: {len(qualifying)}")
+print(f"Speed band: [{MIN_SPEED}, {MAX_SPEED}] m/s (absolute, global frame) — every frame must be within range")
 
 csv_path = os.path.join(DATASETS_DIR, f"filtered_{args.version}.csv")
+if os.path.exists(csv_path):
+    os.remove(csv_path)
+    print(f"Removed existing {csv_path}")
 with open(csv_path, "w", newline="") as f:
-    writer = csv.DictWriter(f, fieldnames=["scene", "instance_token", "avg_speed_mps", "num_frames"])
+    writer = csv.DictWriter(f, fieldnames=["scene", "instance_token",
+                                            "min_speed_mps", "max_speed_mps",
+                                            "avg_speed_mps", "num_frames"])
     writer.writeheader()
     for q in qualifying:
         writer.writerow({
             "scene":          q["scene"],
             "instance_token": q["instance_token"],
+            "min_speed_mps":  q["min_speed_mps"],
+            "max_speed_mps":  q["max_speed_mps"],
             "avg_speed_mps":  q["avg_speed_mps"],
             "num_frames":     q["num_frames"],
         })

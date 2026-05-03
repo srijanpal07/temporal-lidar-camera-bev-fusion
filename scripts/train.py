@@ -25,6 +25,9 @@ with open(args.config) as f:
 DATA_DIR          = cfg['data']['data_dir']
 META_PATH         = cfg['data']['meta_path']
 NUSCENES_VERSION  = cfg['data'].get('nuscenes_version', 'full')
+USE_SUBFRAMES    = cfg['data'].get('use_subframes',    False)
+DELTA_BEV        = cfg['data'].get('delta_bev',        False)
+ADD_KINEMATICS   = cfg['data'].get('add_kinematics',   False)
 CKPT_DIR     = cfg['output']['ckpt_dir']
 PLOTS_DIR    = cfg['output']['plots_dir']
 SEED         = cfg['training']['seed']
@@ -37,13 +40,17 @@ SPLIT_MODE    = cfg['training'].get('split_mode', 'scene')
 VAL_LAST_N    = cfg['training'].get('val_last_n', 5)
 SCHEDULER     = cfg['training'].get('scheduler', 'cosine')
 GRAD_CLIP     = float(cfg['training'].get('grad_clip', 1.0))
-HIDDEN_SIZE  = cfg['model']['hidden_size']
-BOX_DIM      = cfg['model']['box_dim']
-DROPOUT      = float(cfg['model'].get('dropout', 0.1))
-BEV_ENCODER   = cfg['model'].get('bev_encoder',   'lightweight')
-CROP_ENCODER  = cfg['model'].get('crop_encoder',  'lightweight')
+HIDDEN_SIZE   = cfg['model']['hidden_size']
+_BASE_BOX_DIM = cfg['model']['box_dim']
+BOX_DIM       = _BASE_BOX_DIM + (3 if ADD_KINEMATICS else 0)  # +[dt, vx̂, vŷ] (#21/#22)
+DROPOUT       = float(cfg['model'].get('dropout', 0.1))
+BEV_ENCODER   = cfg['model'].get('bev_encoder',    'lightweight')
+CROP_ENCODER  = cfg['model'].get('crop_encoder',   'lightweight')
+TEMPORAL_MODEL = cfg['model'].get('temporal_model', 'gru')
 BEV_CHANNELS  = cfg['model'].get('bev_channels',  3)
 CROP_CHANNELS = cfg['model'].get('crop_channels', 3)
+T_MODEL      = T * 2 if USE_SUBFRAMES else T
+BEV_CH_MODEL = BEV_CHANNELS * 2 if DELTA_BEV else BEV_CHANNELS
 
 # --- Reproducibility ---
 random.seed(SEED)
@@ -68,11 +75,17 @@ print(f"  VAL_LAST_N = {VAL_LAST_N}  (temporal mode only)")
 print(f"  SCHEDULER  = {SCHEDULER}")
 print(f"  GRAD_CLIP  = {GRAD_CLIP}")
 print(f"  HIDDEN_SIZE  = {HIDDEN_SIZE}")
-print(f"  BOX_DIM      = {BOX_DIM}")
-print(f"  DROPOUT      = {DROPOUT}")
-print(f"  BEV_ENCODER  = {BEV_ENCODER}")
-print(f"  CROP_ENCODER = {CROP_ENCODER}")
-print(f"  CKPT_DIR     = {CKPT_DIR}")
+print(f"  BOX_DIM        = {BOX_DIM}" + (f"  (base {_BASE_BOX_DIM} + 3 kinematics)" if ADD_KINEMATICS else ""))
+print(f"  DROPOUT        = {DROPOUT}")
+print(f"  BEV_ENCODER    = {BEV_ENCODER}")
+print(f"  CROP_ENCODER   = {CROP_ENCODER}")
+print(f"  TEMPORAL_MODEL = {TEMPORAL_MODEL}")
+print(f"  CKPT_DIR       = {CKPT_DIR}")
+print(f"  USE_SUBFRAMES  = {USE_SUBFRAMES}")
+print(f"  DELTA_BEV      = {DELTA_BEV}")
+print(f"  ADD_KINEMATICS = {ADD_KINEMATICS}")
+print(f"  T_MODEL        = {T_MODEL}  (= T*2 if subframes)")
+print(f"  BEV_CH_MODEL   = {BEV_CH_MODEL}  (= bev_channels*2 if delta_bev)")
 
 # --- Data ---
 _train_scenes = _val_scenes = None
@@ -89,10 +102,16 @@ if SPLIT_MODE == 'scene':
 
 train_dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
                                     split='train', val_last_n=VAL_LAST_N,
-                                    split_scenes=_train_scenes)
+                                    split_scenes=_train_scenes,
+                                    use_subframes=USE_SUBFRAMES,
+                                    delta_bev=DELTA_BEV,
+                                    add_kinematics=ADD_KINEMATICS)
 val_dataset   = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
                                     split='val',   val_last_n=VAL_LAST_N,
-                                    split_scenes=_val_scenes)
+                                    split_scenes=_val_scenes,
+                                    use_subframes=USE_SUBFRAMES,
+                                    delta_bev=DELTA_BEV,
+                                    add_kinematics=ADD_KINEMATICS)
 
 _g = torch.Generator()
 _g.manual_seed(SEED)
@@ -117,18 +136,33 @@ label_std    = all_labels.std(0).clamp(min=1e-6)  # (2,)
 print(f"Label mean (vx, vy): {label_mean.tolist()}")
 print(f"Label std  (vx, vy): {label_std.tolist()}")
 
-# --- Box-param normalization stats (#12) ---
-# Collect [x, y, z, l, w, h, yaw] for every frame in every training window.
-# Overlapping windows share frames, but the statistics are still representative.
+# --- Box-param normalization stats (#12, #21, #22) ---
+# Mirror the kinematics logic from dataset.py to collect stats over all BOX_DIM features.
 train_box_rows = []
 for window in train_dataset.samples:
-    for frame in window:
-        b = frame['box_3d']
-        train_box_rows.append(b['center_lidar'] + b['dimensions'] + [b['yaw']])
-all_box_params = torch.tensor(train_box_rows, dtype=torch.float32)  # (N, 7)
-box_mean = all_box_params.mean(0)              # (7,)
+    for t, frame in enumerate(window):
+        b   = frame['box_3d']
+        row = b['center_lidar'] + b['dimensions'] + [b['yaw']]
+        if ADD_KINEMATICS:
+            if t == 0 and len(window) > 1:
+                dt     = max((window[1]['timestamp'] - frame['timestamp']) / 1e6, 0.1)
+                p_next = np.array(window[1]['box_3d']['center_ref'][:2])
+                p_cur  = np.array(b['center_ref'][:2])
+                vx_hat, vy_hat = (p_next - p_cur) / dt
+            elif t > 0:
+                prev   = window[t - 1]
+                dt     = max((frame['timestamp'] - prev['timestamp']) / 1e6, 0.1)
+                p_cur  = np.array(b['center_ref'][:2])
+                p_prev = np.array(prev['box_3d']['center_ref'][:2])
+                vx_hat, vy_hat = (p_cur - p_prev) / dt
+            else:
+                dt, vx_hat, vy_hat = 0.5, 0.0, 0.0
+            row += [dt, float(vx_hat), float(vy_hat)]
+        train_box_rows.append(row)
+all_box_params = torch.tensor(train_box_rows, dtype=torch.float32)  # (N, BOX_DIM)
+box_mean = all_box_params.mean(0)
 box_std  = all_box_params.std(0).clamp(min=1e-6)
-_names = ['x', 'y', 'z', 'l', 'w', 'h', 'yaw']
+_names = ['x', 'y', 'z', 'l', 'w', 'h', 'yaw'] + (['dt', 'vx_hat', 'vy_hat'] if ADD_KINEMATICS else [])
 print(f"Box  mean {dict(zip(_names, [f'{v:.3f}' for v in box_mean.tolist()]))}")
 print(f"Box  std  {dict(zip(_names, [f'{v:.3f}' for v in box_std.tolist()]))}")
 
@@ -139,12 +173,13 @@ label_mean = label_mean.to(device)
 label_std  = label_std.to(device)
 box_mean   = box_mean.to(device)
 box_std    = box_std.to(device)
-model   = TemporalVelocityPredictor(T=T, box_dim=BOX_DIM,
+model   = TemporalVelocityPredictor(T=T_MODEL, box_dim=BOX_DIM,
                                     hidden_size=HIDDEN_SIZE, dropout=DROPOUT,
                                     bev_encoder=BEV_ENCODER,
                                     crop_encoder=CROP_ENCODER,
-                                    bev_channels=BEV_CHANNELS,
-                                    crop_channels=CROP_CHANNELS).to(device)
+                                    bev_channels=BEV_CH_MODEL,
+                                    crop_channels=CROP_CHANNELS,
+                                    temporal_model=TEMPORAL_MODEL).to(device)
 optim   = torch.optim.Adam(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
 loss_fn = nn.MSELoss()
 
@@ -213,7 +248,7 @@ for epoch in range(EPOCHS):
             'model_state': model.state_dict(),
             'optim_state': optim.state_dict(),
             'val_loss':    val_loss,
-            'T':           T,
+            'T':           T_MODEL,
             'hidden_size': HIDDEN_SIZE,
             'box_dim':     BOX_DIM,
             'val_last_n':  VAL_LAST_N,
@@ -225,13 +260,17 @@ for epoch in range(EPOCHS):
             'dropout':       DROPOUT,
             'bev_encoder':   BEV_ENCODER,
             'crop_encoder':  CROP_ENCODER,
-            'bev_channels':  BEV_CHANNELS,
+            'bev_channels':  BEV_CH_MODEL,
             'crop_channels': CROP_CHANNELS,
             'sched_state':  scheduler.state_dict(),
             'scheduler':    SCHEDULER,
             'grad_clip':    GRAD_CLIP,
             'split_mode':   SPLIT_MODE,
             'val_scenes':   list(_val_scenes) if _val_scenes is not None else None,
+            'use_subframes':  USE_SUBFRAMES,
+            'delta_bev':      DELTA_BEV,
+            'add_kinematics': ADD_KINEMATICS,
+            'temporal_model': TEMPORAL_MODEL,
         }, os.path.join(CKPT_DIR, 'best_model.pt'))
         print(f"  → Saved best model (val_loss={val_loss:.4f})")
 

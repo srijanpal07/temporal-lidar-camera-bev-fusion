@@ -23,19 +23,23 @@ CKPT_PATH   = os.path.join(cfg['output']['ckpt_dir'], 'best_model.pt')
 RESULTS_DIR = os.path.join(cfg['output'].get('results_dir', 'outputs/results'))
 
 # Load checkpoint
-ckpt        = torch.load(CKPT_PATH, map_location='cpu')
-T           = ckpt['T']
-VAL_LAST_N  = ckpt.get('val_last_n', 5)
-SPLIT_MODE  = ckpt.get('split_mode', 'temporal')
-VAL_SCENES  = ckpt.get('val_scenes', None)
-HIDDEN_SIZE = ckpt['hidden_size']
-BOX_DIM     = ckpt['box_dim']
-DROPOUT       = ckpt.get('dropout',       0.1)
-BEV_ENCODER   = ckpt.get('bev_encoder',   'lightweight')
-CROP_ENCODER  = ckpt.get('crop_encoder',  'lightweight')
-BEV_CHANNELS  = ckpt.get('bev_channels',  3)
-CROP_CHANNELS = ckpt.get('crop_channels', 3)
-device        = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+ckpt           = torch.load(CKPT_PATH, map_location='cpu')
+T              = ckpt['T']
+VAL_LAST_N     = ckpt.get('val_last_n',    5)
+SPLIT_MODE     = ckpt.get('split_mode',    'temporal')
+VAL_SCENES     = ckpt.get('val_scenes',    None)
+USE_SUBFRAMES  = ckpt.get('use_subframes', False)
+DELTA_BEV      = ckpt.get('delta_bev',     False)
+ADD_KINEMATICS = ckpt.get('add_kinematics', False)
+TEMPORAL_MODEL = ckpt.get('temporal_model', 'gru')
+HIDDEN_SIZE    = ckpt['hidden_size']
+BOX_DIM        = ckpt['box_dim']
+DROPOUT        = ckpt.get('dropout',       0.1)
+BEV_ENCODER    = ckpt.get('bev_encoder',   'lightweight')
+CROP_ENCODER   = ckpt.get('crop_encoder',  'lightweight')
+BEV_CHANNELS   = ckpt.get('bev_channels',  3)
+CROP_CHANNELS  = ckpt.get('crop_channels', 3)
+device         = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 model = TemporalVelocityPredictor(T=T, box_dim=BOX_DIM,
                                   hidden_size=HIDDEN_SIZE,
@@ -43,7 +47,8 @@ model = TemporalVelocityPredictor(T=T, box_dim=BOX_DIM,
                                   bev_encoder=BEV_ENCODER,
                                   crop_encoder=CROP_ENCODER,
                                   bev_channels=BEV_CHANNELS,
-                                  crop_channels=CROP_CHANNELS).to(device)
+                                  crop_channels=CROP_CHANNELS,
+                                  temporal_model=TEMPORAL_MODEL).to(device)
 model.load_state_dict(ckpt['model_state'])
 model.eval()
 
@@ -53,7 +58,9 @@ box_mean   = ckpt['box_mean'].to(device)
 box_std    = ckpt['box_std'].to(device)
 
 dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T, split='val',
-                             val_last_n=VAL_LAST_N, split_scenes=VAL_SCENES)
+                             val_last_n=VAL_LAST_N, split_scenes=VAL_SCENES,
+                             use_subframes=USE_SUBFRAMES, delta_bev=DELTA_BEV,
+                             add_kinematics=ADD_KINEMATICS)
 loader  = DataLoader(dataset, batch_size=1, shuffle=False)
 
 results   = []

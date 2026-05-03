@@ -74,6 +74,7 @@ Arguments:
 """
 
 import argparse
+import shutil
 import csv
 import json
 import os
@@ -91,7 +92,7 @@ from pyquaternion import Quaternion
 BEV_RANGE              = 50.0                          # metres each side of ego
 BEV_SIZE               = 500                           # pixels per side
 VOXEL_SIZE             = (BEV_RANGE * 2) / BEV_SIZE   # 0.2 m/px
-CROP_METRIC_SIZE       = 10.0                          # fine crop window (metres)
+CROP_METRIC_SIZE       = 16.0                          # fine crop window (metres) — 80 px → downsample to 64 px (#8)
 CROP_CONTEXT_METRIC_SIZE = 20.0                        # context crop window (metres)
 CROP_SIZE              = 64                            # output crop size (pixels)
 
@@ -107,6 +108,8 @@ HEIGHT_BIN_MIN = -1.0   # metres — bottom of first bin
 HEIGHT_BIN_MAX =  3.0   # metres — top of last bin
 
 N_SWEEPS       = 10     # LiDAR sweeps to accumulate per keyframe (#7)
+N_SWEEPS_NEAR  = N_SWEEPS // 2   # near sub-frame: most recent 5 sweeps (#27)
+N_SWEEPS_CROP  = 3               # sweeps for crop extraction — keeps target sharp (#29)
 
 BEV_N_CHANNELS = 6 + N_HEIGHT_BINS   # 22 total channels
 
@@ -280,34 +283,35 @@ def compensate_ego_motion(pts: np.ndarray,
 # ---------------------------------------------------------------------------
 
 def accumulate_sweeps(nusc, lidar_data: dict, ref_lidar_data: dict,
-                      n_sweeps: int = N_SWEEPS) -> np.ndarray:
+                      n_sweeps: int = N_SWEEPS, skip: int = 0) -> np.ndarray:
     """
-    Accumulate up to n_sweeps consecutive LiDAR scans (xyz + intensity)
-    into a single point cloud in the reference LiDAR frame.
+    Accumulate up to n_sweeps consecutive LiDAR scans into a single point cloud
+    in the reference LiDAR frame.
 
-    Starts at the given keyframe and walks back through sample_data['prev'],
-    which includes both keyframe and non-keyframe (20 Hz) entries.
-    Each sweep is individually ego-motion-compensated before merging.
-
-    Returns (N_total, 4) float32 with [x, y, z, intensity] in the reference frame.
+    skip: number of most-recent sweeps to skip before collecting. Used to build
+    the 'far' sub-frame BEV (sweeps N_SWEEPS_NEAR..N_SWEEPS-1).
     """
     all_pts = []
     current = lidar_data
+    step = 0
+    collected = 0
 
-    for _ in range(n_sweeps):
-        pc  = LidarPointCloud.from_file(nusc.dataroot + '/' + current['filename'])
-        pts4 = pc.points[:4].T   # (N, 4) — xyz + intensity
-
-        # Compensate xyz to reference frame; keep intensity unchanged.
-        xyz_comp = compensate_ego_motion(pts4[:, :3], current, ref_lidar_data, nusc)
-        pts_comp = np.concatenate([xyz_comp, pts4[:, 3:4]], axis=1)  # (N, 4)
-        all_pts.append(pts_comp)
-
+    while collected < n_sweeps:
+        if step >= skip:
+            pc   = LidarPointCloud.from_file(nusc.dataroot + '/' + current['filename'])
+            pts4 = pc.points[:4].T
+            xyz_comp = compensate_ego_motion(pts4[:, :3], current, ref_lidar_data, nusc)
+            pts_comp = np.concatenate([xyz_comp, pts4[:, 3:4]], axis=1)
+            all_pts.append(pts_comp)
+            collected += 1
+        step += 1
         if not current['prev']:
             break
         current = nusc.get('sample_data', current['prev'])
 
-    return np.concatenate(all_pts, axis=0).astype(np.float32)   # (N_total, 4)
+    if not all_pts:
+        return np.zeros((0, 4), dtype=np.float32)
+    return np.concatenate(all_pts, axis=0).astype(np.float32)
 
 
 # ---------------------------------------------------------------------------
@@ -456,11 +460,12 @@ def _run_instance(nusc, instance_suffix: str, scene_name_override, output_dir: s
         print(f"WARNING: instance visible in only {visible_count}/{len(samples)} frames "
               f"(expected >= {MIN_FRAMES}). Frames without the instance will be skipped.")
 
-    full_bev_dir = os.path.join(output_dir, 'full_bevs')
-    crop_dir     = os.path.join(output_dir, 'crops')
-    crop_ctx_dir = os.path.join(output_dir, 'crops_context')
-    label_dir    = os.path.join(output_dir, 'labels')
-    for d in [full_bev_dir, crop_dir, crop_ctx_dir, label_dir]:
+    full_bev_dir     = os.path.join(output_dir, 'full_bevs')
+    full_bev_far_dir = os.path.join(output_dir, 'full_bevs_far')
+    crop_dir         = os.path.join(output_dir, 'crops')
+    crop_ctx_dir     = os.path.join(output_dir, 'crops_context')
+    label_dir        = os.path.join(output_dir, 'labels')
+    for d in [full_bev_dir, full_bev_far_dir, crop_dir, crop_ctx_dir, label_dir]:
         os.makedirs(d, exist_ok=True)
 
     # -------------------------------------------------------------------
@@ -526,9 +531,14 @@ def _run_instance(nusc, instance_suffix: str, scene_name_override, output_dir: s
 
         lidar_token = sample['data']['LIDAR_TOP']
         lidar_data  = nusc.get('sample_data', lidar_token)
-        pts = accumulate_sweeps(nusc, lidar_data, ref_lidar_data, N_SWEEPS)
+        pts_near = accumulate_sweeps(nusc, lidar_data, ref_lidar_data, N_SWEEPS_NEAR)
+        pts_far  = accumulate_sweeps(nusc, lidar_data, ref_lidar_data, N_SWEEPS_NEAR,
+                                     skip=N_SWEEPS_NEAR)
+        pts_crop = accumulate_sweeps(nusc, lidar_data, ref_lidar_data, N_SWEEPS_CROP)
 
-        bev = build_bev(pts)
+        bev_near = build_bev(pts_near)
+        bev_far  = build_bev(pts_far)
+        bev_crop = build_bev(pts_crop)
 
         _, boxes, _ = nusc.get_sample_data(lidar_token)
         box = next((b for b in boxes if b.token == ann_token), None)
@@ -545,19 +555,19 @@ def _run_instance(nusc, instance_suffix: str, scene_name_override, output_dir: s
             lidar_data, ref_lidar_data, nusc
         )[0]
         bev_px_ref = lidar_to_bev_px(center_ref[0], center_ref[1])
-        is_valid   = bev_px_ref is not None
+        is_valid   = True  # only NaN velocity invalidates a frame
 
         if bev_px_ref is not None:
             row_ref, col_ref = bev_px_ref
         else:
             row_ref = col_ref = BEV_SIZE // 2
-            print(f"  frame {frame_idx:03d}: vehicle outside compensated BEV range — is_valid=False")
+            print(f"  frame {frame_idx:03d}: vehicle outside compensated BEV range (crop still valid)")
 
         yaw_ref      = get_yaw_in_ref(box.orientation, lidar_data, ref_lidar_data, nusc)
         crop_row, crop_col = ref_row, ref_col
 
-        crop_fine    = extract_crop(bev, crop_row, crop_col, CROP_METRIC_SIZE)
-        crop_context = extract_crop(bev, crop_row, crop_col, CROP_CONTEXT_METRIC_SIZE)
+        crop_fine    = extract_crop(bev_crop, crop_row, crop_col, CROP_METRIC_SIZE)
+        crop_context = extract_crop(bev_crop, crop_row, crop_col, CROP_CONTEXT_METRIC_SIZE)
         crop_fine    = rotate_crop(crop_fine,    yaw_ref)
         crop_context = rotate_crop(crop_context, yaw_ref)
 
@@ -578,13 +588,14 @@ def _run_instance(nusc, instance_suffix: str, scene_name_override, output_dir: s
         fname = f"{scene_name}_frame{frame_idx:03d}"
 
         if is_valid:
-            np.save(os.path.join(full_bev_dir, f"{fname}.npy"), bev)
-            np.save(os.path.join(crop_dir,     f"{fname}.npy"), crop_fine)
-            np.save(os.path.join(crop_ctx_dir, f"{fname}.npy"), crop_context)
-            np.save(os.path.join(label_dir,    f"{fname}.npy"), label)
+            np.save(os.path.join(full_bev_dir,     f"{fname}.npy"), bev_near)
+            np.save(os.path.join(full_bev_far_dir, f"{fname}.npy"), bev_far)
+            np.save(os.path.join(crop_dir,         f"{fname}.npy"), crop_fine)
+            np.save(os.path.join(crop_ctx_dir,     f"{fname}.npy"), crop_context)
+            np.save(os.path.join(label_dir,        f"{fname}.npy"), label)
             saved_count += 1
 
-            flat = bev.reshape(BEV_N_CHANNELS, -1).astype(np.float64)
+            flat = bev_near.reshape(BEV_N_CHANNELS, -1).astype(np.float64)
             stats_ch_sum    += flat.sum(axis=1)
             stats_ch_sq_sum += (flat ** 2).sum(axis=1)
             stats_pixel_count += flat.shape[1]
@@ -645,7 +656,7 @@ def _run_instance(nusc, instance_suffix: str, scene_name_override, output_dir: s
         print(f"Skipped {duplicates} duplicate entries already in metadata.json")
     print(f"metadata.json: {len(existing) + len(new_entries)} total entries → {meta_path}")
     print(f"BEV channels  : {BEV_N_CHANNELS}  (6 scalar + {N_HEIGHT_BINS} height bins)")
-    print(f"Sweeps/frame  : {N_SWEEPS}")
+    print(f"Sweeps/frame (near): {N_SWEEPS_NEAR}  (far): {N_SWEEPS_NEAR}  (crop): {N_SWEEPS_CROP}")
     return True
 
 
@@ -689,7 +700,13 @@ def main():
             )
         with open(csv_path, newline='') as f:
             rows = list(csv.DictReader(f))
-        print(f"Batch mode: {len(rows)} instances from {csv_path}\n")
+        print(f"Batch mode: {len(rows)} instances from {csv_path}")
+
+        if os.path.exists(args.output):
+            print(f"Removing existing output directory: {args.output}")
+            shutil.rmtree(args.output)
+            print("Removed.\n")
+
         processed = skipped = 0
         for i, row in enumerate(rows):
             print(f"\n{'='*60}")

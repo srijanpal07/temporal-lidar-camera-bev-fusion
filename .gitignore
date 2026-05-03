@@ -3,6 +3,8 @@ datasets/raw_full/
 datasets/raw_full_merged/
 datasets/bev_data_baseline/
 datasets/bev_data/
+outputs/checkpoints/
 __pycache__/
 *.pyc
 .env
+outputs/checkpoints/

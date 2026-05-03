@@ -143,18 +143,48 @@ class EfficientNetCropEncoder(nn.Module):
         return self.fc(feat)   # (B, 128)
 
 
+# ---------------------------------------------------------------------------
+# Temporal aggregation: GRU or Transformer (#17, #18)
+# ---------------------------------------------------------------------------
+
+_COMBINED_DIM = 256 + 128 + 32   # bev_feat + crop_feat + box_feat = 416
+
+
+class _LearnedPositionalEncoding(nn.Module):
+    """Learnable positional embedding added to the sequence before the Transformer (#18).
+
+    Uses nn.Embedding so positions are learned end-to-end rather than fixed sinusoids.
+    max_len covers any T we'd realistically use (T * 2 with subframes ≤ 28 for T=14).
+    """
+
+    def __init__(self, d_model: int, max_len: int = 64):
+        super().__init__()
+        self.pe = nn.Embedding(max_len, d_model)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: (B, T, d_model)
+        pos = torch.arange(x.shape[1], device=x.device)
+        return x + self.pe(pos)   # broadcasts over batch
+
+
 class TemporalVelocityPredictor(nn.Module):
     """Predicts vehicle velocity [vx, vy] from a temporal window of T BEV frames, crops, and box parameters.
 
     Per-frame features from a BEV encoder (→256), crop encoder (→128), and box MLP (→32) are
-    concatenated into a (T, 416) sequence and processed by a GRU whose final hidden state is
-    decoded to [vx, vy].
+    concatenated into a (T, 416) sequence and processed by either:
+      • a GRU  whose final hidden state  → head → [vx, vy]
+      • a 2-layer Transformer encoder whose last-token output → projection → head → [vx, vy]
 
-    Encoder variants:
-      bev_encoder:  'lightweight' (DSBlock CNN, ~fast)  |  'resnet18' (torchvision ResNet18)
-      crop_encoder: 'lightweight' (3-layer CNN, ~fast)  |  'efficientnet' (EfficientNet-B0, pretrained)
+    Encoder variants (bev_encoder / crop_encoder):
+      'lightweight' — depthwise-separable CNN / 3-layer CNN  (fast, fewer params)
+      'resnet18'    — torchvision ResNet18 (no pretrained)
+      'efficientnet'— torchvision EfficientNet-B0 (ImageNet pretrained, crop only)
 
-    Outputs are in normalized label space — denormalize with label_mean/label_std from the checkpoint.
+    Temporal variants (temporal_model):
+      'gru'         — GRU, hidden_size controls output dim
+      'transformer' — 2-layer TransformerEncoder, 4 heads, learnable positional encoding (#17/#18)
+
+    Outputs are in normalized label space — denormalize with label_mean/label_std from checkpoint.
     """
 
     def __init__(self, T: int = 3, box_dim: int = 7,
@@ -162,11 +192,13 @@ class TemporalVelocityPredictor(nn.Module):
                  bev_encoder: str = 'lightweight',
                  crop_encoder: str = 'lightweight',
                  bev_channels: int = 3,
-                 crop_channels: int = 3):
+                 crop_channels: int = 3,
+                 temporal_model: str = 'gru'):
         super().__init__()
-        self.T             = T
-        self.bev_channels  = bev_channels
-        self.crop_channels = crop_channels
+        self.T              = T
+        self.bev_channels   = bev_channels
+        self.crop_channels  = crop_channels
+        self.temporal_model = temporal_model
 
         if bev_encoder == 'resnet18':
             self.bev_encoder = ResNet18BEVEncoder(in_ch=bev_channels)
@@ -180,12 +212,26 @@ class TemporalVelocityPredictor(nn.Module):
 
         self.box_proj = nn.Linear(box_dim, 32)
 
-        # GRU input = 256 (bev) + 128 (crop) + 32 (box) = 416 per timestep
-        self.gru = nn.GRU(
-            input_size=416,
-            hidden_size=hidden_size,
-            batch_first=True,
-        )
+        # Temporal aggregation — GRU or Transformer
+        if temporal_model == 'transformer':
+            encoder_layer = nn.TransformerEncoderLayer(
+                d_model=_COMBINED_DIM,
+                nhead=4,
+                dim_feedforward=512,
+                dropout=dropout,
+                batch_first=True,
+            )
+            self.pos_enc     = _LearnedPositionalEncoding(_COMBINED_DIM)
+            self.transformer = nn.TransformerEncoder(encoder_layer, num_layers=2)
+            # Project last-token output to hidden_size so the head is identical for both paths
+            self.temporal_proj = nn.Linear(_COMBINED_DIM, hidden_size)
+        else:  # gru (default)
+            self.gru = nn.GRU(
+                input_size=_COMBINED_DIM,
+                hidden_size=hidden_size,
+                batch_first=True,
+            )
+
         self.head = nn.Sequential(
             nn.Linear(hidden_size, 64),
             nn.ReLU(),
@@ -216,5 +262,12 @@ class TemporalVelocityPredictor(nn.Module):
 
         combined = torch.cat([bev_feats, crop_feats, box_feats], dim=-1)  # (B, T, 416)
 
-        _, hidden = self.gru(combined)   # (1, B, hidden_size)
-        return self.head(hidden.squeeze(0))   # (B, 2)
+        if self.temporal_model == 'transformer':
+            seq = self.pos_enc(combined)                   # (B, T, 416) + learned PE
+            out = self.transformer(seq)                    # (B, T, 416)
+            ctx = self.temporal_proj(out[:, -1, :])        # (B, hidden_size) — last token
+        else:
+            _, hidden = self.gru(combined)                 # (1, B, hidden_size)
+            ctx = hidden.squeeze(0)                        # (B, hidden_size)
+
+        return self.head(ctx)   # (B, 2)
