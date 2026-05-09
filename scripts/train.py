@@ -35,7 +35,9 @@ T            = cfg['training']['T']
 BATCH_SIZE   = cfg['training']['batch_size']
 EPOCHS       = cfg['training']['epochs']
 LR           = cfg['training']['lr']
-WEIGHT_DECAY  = cfg['training']['weight_decay']
+WD_ENCODER  = float(cfg['training'].get('weight_decay_encoder',  1.0e-4))
+WD_TEMPORAL = float(cfg['training'].get('weight_decay_temporal', 1.0e-3))
+WD_OTHER    = float(cfg['training'].get('weight_decay_other',    0.0))
 SPLIT_MODE    = cfg['training'].get('split_mode', 'scene')
 VAL_LAST_N    = cfg['training'].get('val_last_n', 5)
 SCHEDULER     = cfg['training'].get('scheduler', 'cosine')
@@ -69,7 +71,7 @@ print(f"  T          = {T}")
 print(f"  BATCH_SIZE = {BATCH_SIZE}")
 print(f"  EPOCHS     = {EPOCHS}")
 print(f"  LR         = {LR}")
-print(f"  WEIGHT_DECAY = {WEIGHT_DECAY}")
+print(f"  WD_ENCODER   = {WD_ENCODER}  WD_TEMPORAL = {WD_TEMPORAL}  WD_OTHER = {WD_OTHER}")
 print(f"  SPLIT_MODE = {SPLIT_MODE}")
 print(f"  VAL_LAST_N = {VAL_LAST_N}  (temporal mode only)")
 print(f"  SCHEDULER  = {SCHEDULER}")
@@ -180,7 +182,27 @@ model   = TemporalVelocityPredictor(T=T_MODEL, box_dim=BOX_DIM,
                                     bev_channels=BEV_CH_MODEL,
                                     crop_channels=CROP_CHANNELS,
                                     temporal_model=TEMPORAL_MODEL).to(device)
-optim   = torch.optim.Adam(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
+# Per-component weight decay: encoder / temporal / other (#17/#18 best practice)
+# Biases and 1-D normalization params (BN γ/β, LN γ/β) never get weight decay.
+_ENCODER_MODS  = {'bev_encoder', 'crop_encoder'}
+_TEMPORAL_MODS = {'gru', 'transformer', 'pos_enc', 'temporal_proj'}
+_enc_decay, _enc_nodecay, _tmp_decay, _tmp_nodecay, _other = [], [], [], [], []
+for name, param in model.named_parameters():
+    prefix = name.split('.')[0]
+    is_matrix = param.dim() >= 2   # weight matrices; 1-D = bias / BN / LN param
+    if prefix in _ENCODER_MODS:
+        ((_enc_decay if is_matrix else _enc_nodecay)).append(param)
+    elif prefix in _TEMPORAL_MODS:
+        ((_tmp_decay if is_matrix else _tmp_nodecay)).append(param)
+    else:
+        _other.append(param)
+optim = torch.optim.Adam([
+    {'params': _enc_decay,   'weight_decay': WD_ENCODER,  'lr': LR},
+    {'params': _enc_nodecay, 'weight_decay': 0.0,          'lr': LR},
+    {'params': _tmp_decay,   'weight_decay': WD_TEMPORAL, 'lr': LR},
+    {'params': _tmp_nodecay, 'weight_decay': 0.0,          'lr': LR},
+    {'params': _other,       'weight_decay': WD_OTHER,     'lr': LR},
+])
 loss_fn = nn.MSELoss()
 
 if SCHEDULER == 'plateau':

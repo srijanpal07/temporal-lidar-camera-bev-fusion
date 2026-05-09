@@ -715,6 +715,33 @@
             (set to <code>0</code> to disable).
           </td>
         </tr>
+        <tr>
+          <td>31</td>
+          <td><strong>Per-component weight decay</strong> — separate <code>weight_decay</code> for BEV/crop encoders, the temporal network (Transformer/GRU), and the prediction head; 1D parameters (biases, BN/LN γ/β) always get zero decay <span class="tag tag-low">Low effort</span></td>
+          <td>
+            A single global weight decay treats all parts of the model identically, but the right
+            amount differs: the convolutional encoder weights benefit from mild L2 to discourage
+            large activations; the Transformer weight matrices benefit from stronger decay (as in
+            the original "Attention Is All You Need" and GPT training recipes); the prediction head
+            is small and rarely overfits. Biases and 1D norm parameters (BN γ/β, LN γ/β) should
+            never receive decay — penalising them shifts the bias distribution without any
+            regularisation benefit and hurts convergence.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            Three new config keys under <code>training:</code>:<br>
+            <code>weight_decay_encoder: 1.0e-4</code> — BEV encoder + crop encoder conv weights (biases/BN params excluded).<br>
+            <code>weight_decay_temporal: 1.0e-2</code> — Transformer weight matrices (use 1e-3 if switching to GRU).<br>
+            <code>weight_decay_other: 0.0</code> — box projection + prediction head.<br><br>
+            In <code>scripts/train.py</code>: parameters are sorted into five optimizer groups —
+            encoder decay, encoder no-decay (1D), temporal decay, temporal no-decay (1D), and
+            other — based on the first name segment and <code>param.dim() &gt;= 2</code>.
+            <code>_ENCODER_MODS = {bev_encoder, crop_encoder}</code>;
+            <code>_TEMPORAL_MODS = {gru, transformer, pos_enc, temporal_proj}</code>.
+            <code>torch.optim.Adam</code> is constructed with all five groups, each with its own
+            <code>weight_decay</code> value. All groups share the same base <code>lr</code>.
+          </td>
+        </tr>
       </tbody>
     </table>
   </section>
@@ -1064,6 +1091,7 @@
           <li><span class="ref">#21</span> Actual frame time gap — one scalar per frame, trivial</li>
           <li><span class="ref">#22</span> Hand-computed speed estimate (position change ÷ time gap) — two scalars per frame, trivial</li>
           <li><span class="ref">#23</span> Distance-to-ego — one scalar per sample, trivial</li>
+          <li><span class="ref">#31</span> Per-component weight decay — optimizer config only, zero inference cost</li>
         </ul>
       </div>
 
@@ -1100,21 +1128,21 @@
           <td>All <code>save_bev.py</code> improvements: ego-motion comp, fixed-reference crop, rotation-aligned crop, new BEV channels, larger crop window (#1–10)</td>
           <td>No model change needed</td>
           <td><strong style="color:#27ae60">Zero</strong></td>
-          <td><span class="status status-done">&#10003; Done</span><br><small style="color:#555">#1–7, #9, #10, #11 done; #8 pending</small></td>
+          <td><span class="status status-done">&#10003; Done</span></td>
         </tr>
         <tr>
           <td>2</td>
           <td>Normalize box params + BEV channels (#5, #12)</td>
           <td>—</td>
           <td><strong style="color:#27ae60">Zero</strong></td>
-          <td><span class="status status-pending">Pending</span></td>
+          <td><span class="status status-done">&#10003; Done</span></td>
         </tr>
         <tr>
           <td>3</td>
           <td>Transformer encoder + positional encoding (#17, #18)</td>
           <td>Replaces GRU</td>
           <td><strong style="color:#27ae60">Negligible</strong></td>
-          <td><span class="status status-pending">Pending</span></td>
+          <td><span class="status status-done">&#10003; Done</span></td>
         </tr>
         <tr>
           <td>4</td>
@@ -1142,7 +1170,7 @@
           <td>Additional inputs: actual frame time gap + hand-computed speed estimate from box motion (#21–22; #23 will not implement)</td>
           <td>—</td>
           <td><strong style="color:#27ae60">Negligible</strong></td>
-          <td><span class="status status-pending">Pending</span><br><small style="color:#555">#23 will not implement</small></td>
+          <td><span class="status status-done">&#10003; Done</span><br><small style="color:#555">#23 will not implement</small></td>
         </tr>
         <tr>
           <td>8</td>

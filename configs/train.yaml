@@ -2,17 +2,19 @@ data:
   data_dir: datasets/bev_data
   meta_path: datasets/bev_data/metadata.json
   nuscenes_version: full   # 'mini' or 'full' — selects the official nuScenes scene split
-  use_subframes: false   # (#27) interleave near+far BEVs per keyframe → doubles T for model
+  use_subframes: true   # (#27) interleave near+far BEVs per keyframe → doubles T for model
   delta_bev: false       # (#28) append frame-to-frame BEV diffs as extra channels → doubles bev_channels
   add_kinematics: true   # (#21/#22) append [dt, vx̂, vŷ] to box features → box_dim 7→10
 
 training:
-  seed: 552702       # CSCI 5527: Version 01
+  seed: 552702       # CSCI 5527: Version 02
   T: 5               # temporal window length (number of consecutive frames)
-  batch_size: 15
+  batch_size: 7
   epochs: 20
   lr: 1.0e-4
-  weight_decay: 0.0
+  weight_decay_encoder:  1.0e-3   # BEV encoder + crop encoder conv weights (biases/BN params excluded)
+  weight_decay_temporal: 1.0e-2   # Transformer weight matrices (1e-3 if using GRU)
+  weight_decay_other:    0.0      # box projection + prediction head
   split_mode: scene     # 'scene' (official nuScenes splits) or 'temporal' (last N frames per scene)
   val_last_n: 5      # only used when split_mode: temporal
   scheduler: cosine  # 'cosine' (CosineAnnealingLR) or 'plateau' (ReduceLROnPlateau)
@@ -22,8 +24,8 @@ model:
   hidden_size: 256
   box_dim: 7
   dropout: 0.1
-  bev_encoder: resnet18    # 'lightweight' (DS-block CNN) | 'resnet18'
-  crop_encoder: efficientnet  # 'lightweight' (3-layer CNN) | 'efficientnet' (pretrained EfficientNet-B0)
+  bev_encoder: lightweight    # 'lightweight' (DS-block CNN) | 'resnet18'
+  crop_encoder: lightweight  # 'lightweight' (3-layer CNN) | 'efficientnet' (pretrained EfficientNet-B0)
   temporal_model: transformer      # (#17/#18) 'gru' | 'transformer' (2-layer, 4-head, learnable PE)
   bev_channels: 22   # 6 scalar (#1-4) + 16 height bins (#26); must match save_bev.py BEV_N_CHANNELS
   crop_channels: 22  # crops are extracted from the BEV so channel count is identical
