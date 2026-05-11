@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 from torch.utils.data import DataLoader
 from src.dataset import BEVVelocityDataset
 from src.model   import TemporalVelocityPredictor
+from src.kalman  import kalman_velocity
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--config', default='configs/train.yaml')
@@ -28,6 +29,10 @@ NUSCENES_VERSION  = cfg['data'].get('nuscenes_version', 'full')
 USE_SUBFRAMES    = cfg['data'].get('use_subframes',    False)
 DELTA_BEV        = cfg['data'].get('delta_bev',        False)
 ADD_KINEMATICS   = cfg['data'].get('add_kinematics',   False)
+BOX_NOISE        = cfg['data'].get('box_noise',        False)
+BOX_NOISE_PARAMS = cfg['data'].get('box_noise_params', {})
+RESIDUAL_VEL     = cfg['data'].get('residual_velocity',    False) and ADD_KINEMATICS
+USE_KALMAN       = cfg['data'].get('use_kalman_velocity', True)  and ADD_KINEMATICS
 CKPT_DIR     = cfg['output']['ckpt_dir']
 PLOTS_DIR    = cfg['output']['plots_dir']
 SEED         = cfg['training']['seed']
@@ -42,13 +47,17 @@ SPLIT_MODE    = cfg['training'].get('split_mode', 'scene')
 VAL_LAST_N    = cfg['training'].get('val_last_n', 5)
 SCHEDULER     = cfg['training'].get('scheduler', 'cosine')
 GRAD_CLIP     = float(cfg['training'].get('grad_clip', 1.0))
+ACCUM_STEPS   = int(cfg['training'].get('accum_steps', 1))
 HIDDEN_SIZE   = cfg['model']['hidden_size']
 _BASE_BOX_DIM = cfg['model']['box_dim']
 BOX_DIM       = _BASE_BOX_DIM + (3 if ADD_KINEMATICS else 0)  # +[dt, vx̂, vŷ] (#21/#22)
 DROPOUT       = float(cfg['model'].get('dropout', 0.1))
 BEV_ENCODER   = cfg['model'].get('bev_encoder',    'lightweight')
 CROP_ENCODER  = cfg['model'].get('crop_encoder',   'lightweight')
-TEMPORAL_MODEL = cfg['model'].get('temporal_model', 'gru')
+TEMPORAL_MODEL  = cfg['model'].get('temporal_model', 'gru')
+NHEAD           = int(cfg['model'].get('transformer_nhead',           4))
+NUM_LAYERS      = int(cfg['model'].get('transformer_num_layers',      2))
+DIM_FEEDFORWARD = int(cfg['model'].get('transformer_dim_feedforward', 512))
 BEV_CHANNELS  = cfg['model'].get('bev_channels',  3)
 CROP_CHANNELS = cfg['model'].get('crop_channels', 3)
 T_MODEL      = T * 2 if USE_SUBFRAMES else T
@@ -68,7 +77,7 @@ os.makedirs(PLOTS_DIR, exist_ok=True)
 print(f"=== Config: {args.config} ===")
 print(f"  SEED       = {SEED}")
 print(f"  T          = {T}")
-print(f"  BATCH_SIZE = {BATCH_SIZE}")
+print(f"  BATCH_SIZE = {BATCH_SIZE}  (effective {BATCH_SIZE * ACCUM_STEPS} with accum_steps={ACCUM_STEPS})")
 print(f"  EPOCHS     = {EPOCHS}")
 print(f"  LR         = {LR}")
 print(f"  WD_ENCODER   = {WD_ENCODER}  WD_TEMPORAL = {WD_TEMPORAL}  WD_OTHER = {WD_OTHER}")
@@ -82,10 +91,12 @@ print(f"  DROPOUT        = {DROPOUT}")
 print(f"  BEV_ENCODER    = {BEV_ENCODER}")
 print(f"  CROP_ENCODER   = {CROP_ENCODER}")
 print(f"  TEMPORAL_MODEL = {TEMPORAL_MODEL}")
+if TEMPORAL_MODEL == 'transformer':
+    print(f"  TRANSFORMER    = {NUM_LAYERS}L x {NHEAD}H x FFN{DIM_FEEDFORWARD}")
 print(f"  CKPT_DIR       = {CKPT_DIR}")
 print(f"  USE_SUBFRAMES  = {USE_SUBFRAMES}")
 print(f"  DELTA_BEV      = {DELTA_BEV}")
-print(f"  ADD_KINEMATICS = {ADD_KINEMATICS}")
+print(f"  ADD_KINEMATICS = {ADD_KINEMATICS}  BOX_NOISE = {BOX_NOISE}  RESIDUAL_VEL = {RESIDUAL_VEL}  USE_KALMAN = {USE_KALMAN}")
 print(f"  T_MODEL        = {T_MODEL}  (= T*2 if subframes)")
 print(f"  BEV_CH_MODEL   = {BEV_CH_MODEL}  (= bev_channels*2 if delta_bev)")
 
@@ -107,13 +118,21 @@ train_dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
                                     split_scenes=_train_scenes,
                                     use_subframes=USE_SUBFRAMES,
                                     delta_bev=DELTA_BEV,
-                                    add_kinematics=ADD_KINEMATICS)
+                                    add_kinematics=ADD_KINEMATICS,
+                                    box_noise=BOX_NOISE,
+                                    box_noise_params=BOX_NOISE_PARAMS,
+                                    use_kalman=USE_KALMAN,
+                                    rng_seed=SEED)
 val_dataset   = BEVVelocityDataset(META_PATH, DATA_DIR, T=T,
                                     split='val',   val_last_n=VAL_LAST_N,
                                     split_scenes=_val_scenes,
                                     use_subframes=USE_SUBFRAMES,
                                     delta_bev=DELTA_BEV,
-                                    add_kinematics=ADD_KINEMATICS)
+                                    add_kinematics=ADD_KINEMATICS,
+                                    box_noise=BOX_NOISE,
+                                    box_noise_params=BOX_NOISE_PARAMS,
+                                    use_kalman=USE_KALMAN,
+                                    rng_seed=SEED)
 
 _g = torch.Generator()
 _g.manual_seed(SEED)
@@ -129,37 +148,55 @@ print(f"DataLoader workers: {_num_workers}  pin_memory: {_pin_memory}")
 
 print(f"Train samples: {len(train_dataset)}  Val samples: {len(val_dataset)}")
 
-# --- Label normalization stats (computed from training set only) ---
-# Each sample is a list of metadata dicts; last frame holds velocity_gt
+# --- Label / residual normalization stats (computed from training set only) ---
 train_labels = [window[-1]['velocity_gt'] for window in train_dataset.samples]
 all_labels   = torch.tensor(train_labels, dtype=torch.float32)
-label_mean   = all_labels.mean(0)             # (2,)
-label_std    = all_labels.std(0).clamp(min=1e-6)  # (2,)
+label_mean   = all_labels.mean(0)
+label_std    = all_labels.std(0).clamp(min=1e-6)
 print(f"Label mean (vx, vy): {label_mean.tolist()}")
 print(f"Label std  (vx, vy): {label_std.tolist()}")
 
+# Residual = GT_vel − Kalman_vhat.  Use the same Kalman scale that the dataset uses
+# at training time so the normalization matches the actual target distribution.
+_kf_scale = BOX_NOISE_PARAMS.get('noise_scale', 1.0) if BOX_NOISE else 0.05
+if RESIDUAL_VEL:
+    _residuals = []
+    for window in train_dataset.samples:
+        last = window[-1]
+        gt   = np.array(last['velocity_gt'])
+        refs = np.array([f['box_3d']['center_ref'][:2] for f in window], dtype=np.float64)
+        tss  = np.array([f['timestamp'] for f in window])
+        vhat = kalman_velocity(refs, tss, noise_scale=_kf_scale)[-1]
+        _residuals.append(gt - vhat)
+    all_residuals  = torch.tensor(_residuals, dtype=torch.float32)
+    residual_mean  = all_residuals.mean(0)
+    residual_std   = all_residuals.std(0).clamp(min=1e-6)
+    print(f"Residual mean (vx, vy): {residual_mean.tolist()}")
+    print(f"Residual std  (vx, vy): {residual_std.tolist()}")
+else:
+    residual_mean = label_mean
+    residual_std  = label_std
+
 # --- Box-param normalization stats (#12, #21, #22) ---
-# Mirror the kinematics logic from dataset.py to collect stats over all BOX_DIM features.
+# Use Kalman velocity (same estimator as dataset.py) so the stats match the actual
+# feature distribution the model sees at training time.
 train_box_rows = []
 for window in train_dataset.samples:
+    if ADD_KINEMATICS:
+        refs    = np.array([f['box_3d']['center_ref'][:2] for f in window], dtype=np.float64)
+        tss     = np.array([f['timestamp'] for f in window])
+        kf_vels = kalman_velocity(refs, tss, noise_scale=_kf_scale)
     for t, frame in enumerate(window):
         b   = frame['box_3d']
         row = b['center_lidar'] + b['dimensions'] + [b['yaw']]
         if ADD_KINEMATICS:
             if t == 0 and len(window) > 1:
-                dt     = max((window[1]['timestamp'] - frame['timestamp']) / 1e6, 0.1)
-                p_next = np.array(window[1]['box_3d']['center_ref'][:2])
-                p_cur  = np.array(b['center_ref'][:2])
-                vx_hat, vy_hat = (p_next - p_cur) / dt
+                dt = max((window[1]['timestamp'] - frame['timestamp']) / 1e6, 0.1)
             elif t > 0:
-                prev   = window[t - 1]
-                dt     = max((frame['timestamp'] - prev['timestamp']) / 1e6, 0.1)
-                p_cur  = np.array(b['center_ref'][:2])
-                p_prev = np.array(prev['box_3d']['center_ref'][:2])
-                vx_hat, vy_hat = (p_cur - p_prev) / dt
+                dt = max((frame['timestamp'] - window[t-1]['timestamp']) / 1e6, 0.1)
             else:
-                dt, vx_hat, vy_hat = 0.5, 0.0, 0.0
-            row += [dt, float(vx_hat), float(vy_hat)]
+                dt = 0.5
+            row += [dt, float(kf_vels[t, 0]), float(kf_vels[t, 1])]
         train_box_rows.append(row)
 all_box_params = torch.tensor(train_box_rows, dtype=torch.float32)  # (N, BOX_DIM)
 box_mean = all_box_params.mean(0)
@@ -171,17 +208,22 @@ print(f"Box  std  {dict(zip(_names, [f'{v:.3f}' for v in box_std.tolist()]))}")
 # --- Model ---
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 print(f"\nCUDA available: {torch.cuda.is_available()} — training on {device}")
-label_mean = label_mean.to(device)
-label_std  = label_std.to(device)
-box_mean   = box_mean.to(device)
-box_std    = box_std.to(device)
+label_mean    = label_mean.to(device)
+label_std     = label_std.to(device)
+residual_mean = residual_mean.to(device)
+residual_std  = residual_std.to(device)
+box_mean      = box_mean.to(device)
+box_std       = box_std.to(device)
 model   = TemporalVelocityPredictor(T=T_MODEL, box_dim=BOX_DIM,
                                     hidden_size=HIDDEN_SIZE, dropout=DROPOUT,
                                     bev_encoder=BEV_ENCODER,
                                     crop_encoder=CROP_ENCODER,
                                     bev_channels=BEV_CH_MODEL,
                                     crop_channels=CROP_CHANNELS,
-                                    temporal_model=TEMPORAL_MODEL).to(device)
+                                    temporal_model=TEMPORAL_MODEL,
+                                    nhead=NHEAD,
+                                    num_layers=NUM_LAYERS,
+                                    dim_feedforward=DIM_FEEDFORWARD).to(device)
 # Per-component weight decay: encoder / temporal / other (#17/#18 best practice)
 # Biases and 1-D normalization params (BN γ/β, LN γ/β) never get weight decay.
 _ENCODER_MODS  = {'bev_encoder', 'crop_encoder'}
@@ -203,7 +245,7 @@ optim = torch.optim.Adam([
     {'params': _tmp_nodecay, 'weight_decay': 0.0,          'lr': LR},
     {'params': _other,       'weight_decay': WD_OTHER,     'lr': LR},
 ])
-loss_fn = nn.MSELoss()
+loss_fn = nn.HuberLoss(delta=1.0)
 
 if SCHEDULER == 'plateau':
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
@@ -222,19 +264,25 @@ for epoch in range(EPOCHS):
     train_loss = 0.0
     pbar = tqdm(train_loader, desc=f"Epoch {epoch+1:03d}/{EPOCHS} [train]",
                 unit="batch", leave=False)
-    for bev, crop, box, label in pbar:
+    optim.zero_grad()
+    for step, (bev, crop, box, label) in enumerate(pbar):
         bev, crop, box, label = bev.to(device), crop.to(device), box.to(device), label.to(device)
-        label_norm = (label - label_mean) / label_std
-        box_norm   = (box   - box_mean)   / box_std
-        optim.zero_grad()
+        if RESIDUAL_VEL:
+            target = (label - box[:, -1, 8:10] - residual_mean) / residual_std
+        else:
+            target = (label - label_mean) / label_std
+        box_norm = (box[:, :, :BOX_DIM] - box_mean) / box_std
         pred = model(bev, crop, box_norm)
-        loss = loss_fn(pred, label_norm)
+        loss = loss_fn(pred, target) / ACCUM_STEPS
         loss.backward()
-        if GRAD_CLIP > 0:
-            torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
-        optim.step()
-        train_loss += loss.item()
-        pbar.set_postfix(loss=f"{loss.item():.4f}")
+        train_loss += loss.item() * ACCUM_STEPS  # log unscaled loss
+        pbar.set_postfix(loss=f"{loss.item() * ACCUM_STEPS:.4f}")
+
+        if (step + 1) % ACCUM_STEPS == 0 or (step + 1) == len(train_loader):
+            if GRAD_CLIP > 0:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
+            optim.step()
+            optim.zero_grad()
 
     # Validate
     model.eval()
@@ -243,10 +291,13 @@ for epoch in range(EPOCHS):
         for bev, crop, box, label in tqdm(val_loader, desc=f"Epoch {epoch+1:03d}/{EPOCHS} [val]",
                                           unit="batch", leave=False):
             bev, crop, box, label = bev.to(device), crop.to(device), box.to(device), label.to(device)
-            label_norm = (label - label_mean) / label_std
-            box_norm   = (box   - box_mean)   / box_std
+            if RESIDUAL_VEL:
+                target = (label - box[:, -1, 8:10] - residual_mean) / residual_std
+            else:
+                target = (label - label_mean) / label_std
+            box_norm = (box[:, :, :BOX_DIM] - box_mean) / box_std
             pred = model(bev, crop, box_norm)
-            val_loss += loss_fn(pred, label_norm).item()
+            val_loss += loss_fn(pred, target).item()
 
     train_loss /= len(train_loader)
     val_loss   /= len(val_loader)
@@ -270,15 +321,19 @@ for epoch in range(EPOCHS):
             'model_state': model.state_dict(),
             'optim_state': optim.state_dict(),
             'val_loss':    val_loss,
-            'T':           T_MODEL,
+            'T':           T_MODEL,   # BEV temporal steps fed to model
+            'T_kf':        T,         # keyframe count used to build the dataset
             'hidden_size': HIDDEN_SIZE,
             'box_dim':     BOX_DIM,
             'val_last_n':  VAL_LAST_N,
             'seed':        SEED,
-            'label_mean':   label_mean.cpu(),
-            'label_std':    label_std.cpu(),
-            'box_mean':     box_mean.cpu(),
-            'box_std':      box_std.cpu(),
+            'label_mean':     label_mean.cpu(),
+            'label_std':      label_std.cpu(),
+            'residual_mean':  residual_mean.cpu(),
+            'residual_std':   residual_std.cpu(),
+            'residual_velocity': RESIDUAL_VEL,
+            'box_mean':       box_mean.cpu(),
+            'box_std':        box_std.cpu(),
             'dropout':       DROPOUT,
             'bev_encoder':   BEV_ENCODER,
             'crop_encoder':  CROP_ENCODER,
@@ -293,8 +348,50 @@ for epoch in range(EPOCHS):
             'delta_bev':      DELTA_BEV,
             'add_kinematics': ADD_KINEMATICS,
             'temporal_model': TEMPORAL_MODEL,
+            'transformer_nhead':           NHEAD,
+            'transformer_num_layers':      NUM_LAYERS,
+            'transformer_dim_feedforward': DIM_FEEDFORWARD,
         }, os.path.join(CKPT_DIR, 'best_model.pt'))
         print(f"  → Saved best model (val_loss={val_loss:.4f})")
+
+# --- Save last epoch checkpoint ---
+torch.save({
+    'epoch':       epoch,
+    'model_state': model.state_dict(),
+    'optim_state': optim.state_dict(),
+    'val_loss':    val_loss,
+    'T':           T_MODEL,
+    'T_kf':        T,
+    'hidden_size': HIDDEN_SIZE,
+    'box_dim':     BOX_DIM,
+    'val_last_n':  VAL_LAST_N,
+    'seed':        SEED,
+    'label_mean':     label_mean.cpu(),
+    'label_std':      label_std.cpu(),
+    'residual_mean':  residual_mean.cpu(),
+    'residual_std':   residual_std.cpu(),
+    'residual_velocity': RESIDUAL_VEL,
+    'box_mean':       box_mean.cpu(),
+    'box_std':        box_std.cpu(),
+    'dropout':       DROPOUT,
+    'bev_encoder':   BEV_ENCODER,
+    'crop_encoder':  CROP_ENCODER,
+    'bev_channels':  BEV_CH_MODEL,
+    'crop_channels': CROP_CHANNELS,
+    'sched_state':  scheduler.state_dict(),
+    'scheduler':    SCHEDULER,
+    'grad_clip':    GRAD_CLIP,
+    'split_mode':   SPLIT_MODE,
+    'val_scenes':   list(_val_scenes) if _val_scenes is not None else None,
+    'use_subframes':  USE_SUBFRAMES,
+    'delta_bev':      DELTA_BEV,
+    'add_kinematics': ADD_KINEMATICS,
+    'temporal_model': TEMPORAL_MODEL,
+    'transformer_nhead':           NHEAD,
+    'transformer_num_layers':      NUM_LAYERS,
+    'transformer_dim_feedforward': DIM_FEEDFORWARD,
+}, os.path.join(CKPT_DIR, 'last_model.pt'))
+print(f"Last epoch model saved → {os.path.join(CKPT_DIR, 'last_model.pt')}")
 
 # --- Plot training curves ---
 epochs = range(1, EPOCHS + 1)

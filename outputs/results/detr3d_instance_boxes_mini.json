@@ -1,0 +1,2237 @@
+{
+  "score_threshold": 0.1,
+  "max_center_distance": 1.0,
+  "class_filter": "car",
+  "summary": {
+    "targets": 2,
+    "frames_with_gt_instance": 80,
+    "frames_with_detr3d_prediction": 80,
+    "matched_frames": 21,
+    "unmatched_frames": 59,
+    "missing_prediction_frames": 0
+  },
+  "matches": [
+    {
+      "scene": "scene-0061",
+      "frame": 0,
+      "sample_token": "ca9a282c9e77460f8360f564131a8af5",
+      "ann_token": "49f76277d07541c5a584aa14c9d28754",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -2.0532357597925044,
+          38.02608691364478,
+          0.27026105546876045
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.5804620650111678
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -2.0437965393066406,
+            37.76358413696289,
+            -0.6176809072494507
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9994174242019653,
+            4.694246292114258,
+            1.8657233715057373
+          ],
+          "yaw_lidar": -3.128511667251587,
+          "velocity_lidar": [
+            0.06880149245262146,
+            5.779012680053711
+          ]
+        },
+        "score": 0.9436658620834351,
+        "label": "car",
+        "center_distance_m": 0.9259793387570551,
+        "prediction_index": 10
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 1,
+      "sample_token": "39586f9d59004284a7114a68825e8eec",
+      "ann_token": "ae589a5a2bdb4813ae8021cd51b7e6eb",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -1.8751125433797386,
+          36.13044432534541,
+          0.32219761512852957
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.5745585712053032
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 2,
+      "sample_token": "356d81f38dd9473ba590f39e266f54e5",
+      "ann_token": "e7a2133afb9c4c9b834225cc959d475a",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -1.693677629844349,
+          33.990282931514585,
+          0.05431027777282591
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.6207709071641
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 3,
+      "sample_token": "e0845f5322254dafadbbed75aaa07969",
+      "ann_token": "5a390e5c3f6249bb9f99c9be52614dd2",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -1.6033715820582064,
+          32.166871625101926,
+          0.22947752593164455
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.6615113000642434
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 4,
+      "sample_token": "c923fe08b2ff4e27975d2bf30934383b",
+      "ann_token": "0e5ab4ede0ad4cafaee8de500415e29a",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -1.7304143850536886,
+          30.415676714278067,
+          0.04634277633670286
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.6917633858597079
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -1.6589393615722656,
+            30.485599517822266,
+            -0.7809544801712036
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9780361652374268,
+            4.653594493865967,
+            1.8578522205352783
+          ],
+          "yaw_lidar": 3.0977041721343994,
+          "velocity_lidar": [
+            -0.1675199270248413,
+            4.582846164703369
+          ]
+        },
+        "score": 0.9707890748977661,
+        "label": "car",
+        "center_distance_m": 0.8333178433602986,
+        "prediction_index": 2
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 5,
+      "sample_token": "f1e3d9d08f044c439ce86a2d6fcca57b",
+      "ann_token": "4a8dd530b1144dd1b8217dbe74b60e63",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -1.8452107783751783,
+          28.843809340462258,
+          0.07664944693636919
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.7202205710969787
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -1.8264312744140625,
+            28.607830047607422,
+            -0.81282639503479
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9048829078674316,
+            4.400044918060303,
+            1.7993779182434082
+          ],
+          "yaw_lidar": 3.0263893604278564,
+          "velocity_lidar": [
+            -0.46180954575538635,
+            3.662869930267334
+          ]
+        },
+        "score": 0.9766564965248108,
+        "label": "car",
+        "center_distance_m": 0.9204380315239026,
+        "prediction_index": 1
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 6,
+      "sample_token": "4f545737bf3347fbbc9af60b0be9a963",
+      "ann_token": "92a23fb25b98444e93afd004ca31cca2",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -2.073647799417342,
+          27.031465908620504,
+          -0.0980999014762827
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.782409756950943
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -2.1366844177246094,
+            26.99826431274414,
+            -0.9137259721755981
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.958117961883545,
+            4.548072338104248,
+            1.7881014347076416
+          ],
+          "yaw_lidar": 3.0159342288970947,
+          "velocity_lidar": [
+            -0.47277799248695374,
+            3.6913487911224365
+          ]
+        },
+        "score": 0.9666264653205872,
+        "label": "car",
+        "center_distance_m": 0.8187318537963197,
+        "prediction_index": 9
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 7,
+      "sample_token": "7626dde27d604ac28a0240bdd54eba7a",
+      "ann_token": "5e5e0db2bcf642d680865d7c88a62f76",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -2.586580900597299,
+          25.146345269850435,
+          0.0011671333867932128
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.8474918227075603
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -2.6003646850585938,
+            25.07718276977539,
+            -0.8674432039260864
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.983360767364502,
+            4.559438228607178,
+            1.8422682285308838
+          ],
+          "yaw_lidar": 2.884312152862549,
+          "velocity_lidar": [
+            -1.049217939376831,
+            4.282916069030762
+          ]
+        },
+        "score": 0.9671662449836731,
+        "label": "car",
+        "center_distance_m": 0.8714685090222712,
+        "prediction_index": 9
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 8,
+      "sample_token": "be99ffc878b24aca8956bbb4e0f97d0c",
+      "ann_token": "49e7210442be48f495c50e38a50abdbf",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -3.0381921136365033,
+          23.44424030989369,
+          -0.15656933215680385
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.9135149926220485
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 9,
+      "sample_token": "9813c23a5f1448b09bb7910fea9baf20",
+      "ann_token": "bb4c6ddbf99a4f1c930d01efd0bbfcd3",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -3.666241032410005,
+          21.779548986836105,
+          -0.1575256427498514
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.980820639524916
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -3.6452102661132812,
+            21.439273834228516,
+            -1.0632541179656982
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.989831805229187,
+            4.565212249755859,
+            1.8436654806137085
+          ],
+          "yaw_lidar": 2.7312822341918945,
+          "velocity_lidar": [
+            -2.177229404449463,
+            4.566594123840332
+          ]
+        },
+        "score": 0.9663000106811523,
+        "label": "car",
+        "center_distance_m": 0.9677672981817315,
+        "prediction_index": 14
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 10,
+      "sample_token": "023c4df2d451409881d8e6ea82f14704",
+      "ann_token": "8d72d40ef47c4210ac6d4381187fb84d",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -4.235808359716761,
+          20.297517118439824,
+          -0.18905642661344266
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.046083494011538
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 11,
+      "sample_token": "c235638ed66145988d17f9d0601923f2",
+      "ann_token": "fb5169ad9daa4d1086ec59d6cf5ed4b0",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -4.722374030539828,
+          18.740365267208325,
+          -0.05257933374687568
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.1045184381486197
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 12,
+      "sample_token": "bc3c8a953f6b4dcdb77b521d89f3d9d5",
+      "ann_token": "88520cc88ba144e68d63de11fbc12d0a",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -4.971374055686424,
+          17.292196084768058,
+          -0.10365846187728271
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.1483214365919308
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 13,
+      "sample_token": "1e3d79dae62742a0ad64c91679863358",
+      "ann_token": "d42112ee919b4f4d905d6206e3de9a73",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -5.111206348575892,
+          15.90250095391952,
+          0.07762340022017777
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.182876208233397
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 14,
+      "sample_token": "2afb9d32310e4546a71cbe432911eca2",
+      "ann_token": "083c23464b7d4f2682d1b0c33996af5f",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -5.23158774509922,
+          14.744843668739568,
+          -0.21278804017765504
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.2271654897032627
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 15,
+      "sample_token": "cd21dbfc3bd749c7b10a5c42562e0c42",
+      "ann_token": "f0d891697c4e408bbe5037b94486a7be",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -5.123895243610805,
+          13.979453419580029,
+          -0.1924218746809634
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.2543210393361437
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 16,
+      "sample_token": "88449a5cb1644a199c1c11f6ac034867",
+      "ann_token": "b51c154d31f74655b9c680a9341041b2",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -5.049664219961604,
+          13.35441612847141,
+          -0.2085309888102579
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.27575388180557
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -4.951007843017578,
+            13.105609893798828,
+            -1.1627476215362549
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9324140548706055,
+            4.4543867111206055,
+            1.8346294164657593
+          ],
+          "yaw_lidar": 2.500717878341675,
+          "velocity_lidar": [
+            -3.5279412269592285,
+            4.507257461547852
+          ]
+        },
+        "score": 0.9677309989929199,
+        "label": "car",
+        "center_distance_m": 0.9910433922359858,
+        "prediction_index": 5
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 17,
+      "sample_token": "2ff86dc19c4644a1a88ce5ba848f56e5",
+      "ann_token": "3715bc2122d34f61aa03030f91ec1894",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -5.033481426108323,
+          12.802169413622726,
+          -0.28065717095172565
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.2873382002080906
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 18,
+      "sample_token": "bf2938e43c6f487497cda76b51bfc406",
+      "ann_token": "1d4287f8400a4edb9482bfb47da8ac9f",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -4.9967810725937,
+          12.39975195439452,
+          -0.32245756269455167
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.2299059802547694
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 19,
+      "sample_token": "b26e791522294bec90f86fd72226e35c",
+      "ann_token": "523673d1e7e1442db94de37e8e545971",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -4.81381576974288,
+          12.064649090759454,
+          -0.33004314831949944
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.202549937615775
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 20,
+      "sample_token": "c844bf5a9f2243ff8f4bf2c85fe218ff",
+      "ann_token": "53467d68e9a34a6cb3c91068000b6e08",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -4.360670377896629,
+          11.643036192072728,
+          -0.41001941492188926
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.119120632432514
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 21,
+      "sample_token": "fedfb3a6cb804635a0f47143f9ca8d6f",
+      "ann_token": "0f2efdc2c7ab463e93825dbf849dbcdb",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -3.758135654163097,
+          11.133034999701595,
+          -0.36084949884832784
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.044804315935782
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -3.7178001403808594,
+            11.038421630859375,
+            -1.2806205749511719
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9262845516204834,
+            4.392475128173828,
+            1.8198851346969604
+          ],
+          "yaw_lidar": 2.6402809619903564,
+          "velocity_lidar": [
+            -1.3393189907073975,
+            2.9893813133239746
+          ]
+        },
+        "score": 0.9632384777069092,
+        "label": "car",
+        "center_distance_m": 0.9255039036498629,
+        "prediction_index": 8
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 22,
+      "sample_token": "965f6af5a92449348409029a5f048a38",
+      "ann_token": "2bff484f662f4a438751c5daac0f4d5e",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -3.176277708048864,
+          10.694952994245297,
+          -0.4439666381777381
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.9860247961824584
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -3.193859100341797,
+            10.528705596923828,
+            -1.3856754302978516
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9783211946487427,
+            4.645073890686035,
+            1.9129829406738281
+          ],
+          "yaw_lidar": 2.7270891666412354,
+          "velocity_lidar": [
+            -1.3097690343856812,
+            3.6239991188049316
+          ]
+        },
+        "score": 0.9699175953865051,
+        "label": "car",
+        "center_distance_m": 0.956432303734793,
+        "prediction_index": 7
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 23,
+      "sample_token": "4711bcd34644420da8bc77163431888e",
+      "ann_token": "d68b784ebd124073b23767a09e643926",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -2.601059868545245,
+          10.173974548903603,
+          -0.46507177296276075
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.9262501975498727
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 24,
+      "sample_token": "a34fabc7aa674713b71f98ec541eb2d4",
+      "ann_token": "0b875cbe5c924238a3a54f80846b8110",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -2.05707416422684,
+          9.557564306825682,
+          -0.4698573284733447
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.868068613002667
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -1.9120674133300781,
+            9.22467041015625,
+            -1.384124994277954
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9657223224639893,
+            4.6331892013549805,
+            1.974159598350525
+          ],
+          "yaw_lidar": 2.903810739517212,
+          "velocity_lidar": [
+            -0.924541711807251,
+            4.206697940826416
+          ]
+        },
+        "score": 0.9742515683174133,
+        "label": "car",
+        "center_distance_m": 0.9837330272900281,
+        "prediction_index": 1
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 25,
+      "sample_token": "c78067571d104caba7c568a847d56971",
+      "ann_token": "3b98da648ec54580a4e6aff7c1aa750d",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -1.599465256853756,
+          9.15506308130208,
+          -0.5230120676445785
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.7952753084514503
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -1.5949325561523438,
+            9.025623321533203,
+            -1.3976184129714966
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.920809030532837,
+            4.531135559082031,
+            1.937525987625122
+          ],
+          "yaw_lidar": 2.935326337814331,
+          "velocity_lidar": [
+            -0.5848188400268555,
+            3.542100667953491
+          ]
+        },
+        "score": 0.9740074276924133,
+        "label": "car",
+        "center_distance_m": 0.8841444769214934,
+        "prediction_index": 2
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 26,
+      "sample_token": "4246e57f018745c9b2bc68feb3d71b58",
+      "ann_token": "7a10260537024347b87c8b499ea88a15",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -1.2324718272371984,
+          8.995109741533664,
+          -0.558206181434198
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.7307697095401644
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -1.2641983032226562,
+            9.062202453613281,
+            -1.4326530694961548
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9754444360733032,
+            4.644170761108398,
+            1.9187471866607666
+          ],
+          "yaw_lidar": 2.983961820602417,
+          "velocity_lidar": [
+            -0.4671159088611603,
+            3.453425884246826
+          ]
+        },
+        "score": 0.9649560451507568,
+        "label": "car",
+        "center_distance_m": 0.877590657045695,
+        "prediction_index": 4
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 27,
+      "sample_token": "a7acb150914b40bdad9a2dc4e657cbf9",
+      "ann_token": "cfe1457a99e4465f8e6b683a4688e813",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -0.9523332112265965,
+          9.023569477077398,
+          -0.5798185911543016
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.6873966326754835
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -0.9373550415039062,
+            8.861045837402344,
+            -1.410401463508606
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9591506719589233,
+            4.609189033508301,
+            1.8812830448150635
+          ],
+          "yaw_lidar": 3.0101194381713867,
+          "velocity_lidar": [
+            -0.3861221671104431,
+            2.9891574382781982
+          ]
+        },
+        "score": 0.9506436586380005,
+        "label": "car",
+        "center_distance_m": 0.8464668846858662,
+        "prediction_index": 12
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 28,
+      "sample_token": "0cd661df01aa40c3bb3a773ba86f753a",
+      "ann_token": "cdfd8e85d17942f8820c2f234239b874",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -0.6875157211855185,
+          9.166938591367897,
+          -0.5929114773289461
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.6519372074239445
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -0.7698287963867188,
+            9.385917663574219,
+            -1.469440221786499
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9556498527526855,
+            4.664961814880371,
+            1.8795676231384277
+          ],
+          "yaw_lidar": 3.0483462810516357,
+          "velocity_lidar": [
+            -0.3337952792644501,
+            3.4375245571136475
+          ]
+        },
+        "score": 0.9716460704803467,
+        "label": "car",
+        "center_distance_m": 0.9072099626182211,
+        "prediction_index": 2
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 29,
+      "sample_token": "378a3a3e9af346308ab9dff8ced46d9c",
+      "ann_token": "8633be668e3445b19f26465ff6bdf5a4",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -0.6460679850772204,
+          9.285630029123151,
+          -0.5847218750206653
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.6711079313733515
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -0.6700363159179688,
+            9.408515930175781,
+            -1.4802443981170654
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9343990087509155,
+            4.6030683517456055,
+            1.86392080783844
+          ],
+          "yaw_lidar": 3.0611062049865723,
+          "velocity_lidar": [
+            -0.26035845279693604,
+            2.7255163192749023
+          ]
+        },
+        "score": 0.9722245335578918,
+        "label": "car",
+        "center_distance_m": 0.9042322793031394,
+        "prediction_index": 2
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 30,
+      "sample_token": "eef55c3b48f34d949959b45130ee293a",
+      "ann_token": "97a12a3973934204bc927bf2c6328e16",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -0.7517280181842039,
+          9.38443033311074,
+          -0.5523221125095844
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.6991382028883157
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -0.6817970275878906,
+            9.236854553222656,
+            -1.5180506706237793
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9253668785095215,
+            4.592068195343018,
+            1.8457669019699097
+          ],
+          "yaw_lidar": 3.051398277282715,
+          "velocity_lidar": [
+            -0.2916143834590912,
+            2.891735792160034
+          ]
+        },
+        "score": 0.9768643975257874,
+        "label": "car",
+        "center_distance_m": 0.9794389221450616,
+        "prediction_index": 0
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 31,
+      "sample_token": "5fda58ee3ae44ab9b4bbac7a2de66c27",
+      "ann_token": "c2721bb7f86f48e58800f40a3b5ad613",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -1.1334871287818777,
+          9.393049016695596,
+          -0.4812705681953226
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.836153652383746
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -0.9162979125976562,
+            9.368389129638672,
+            -1.4526631832122803
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9418318271636963,
+            4.56830358505249,
+            1.800392508506775
+          ],
+          "yaw_lidar": 3.002464771270752,
+          "velocity_lidar": [
+            -0.4562644064426422,
+            3.3247601985931396
+          ]
+        },
+        "score": 0.9761824607849121,
+        "label": "car",
+        "center_distance_m": 0.9956821170262424,
+        "prediction_index": 3
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 32,
+      "sample_token": "919e3c4cec934168a3152077a9adcbea",
+      "ann_token": "dfcd70bb4efa4ae29a99cf19d3d0cfa0",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -1.466081650694012,
+          9.403688063928945,
+          -0.4075029943013143
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 1.8936782003720127
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 33,
+      "sample_token": "b73152cab88f49d9ba195da81fde1809",
+      "ann_token": "4e9a65ceca9a4533aed3cfd6ff8eba08",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -2.094374001546997,
+          9.300768693408493,
+          -0.400425328990972
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.055093679604872
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 34,
+      "sample_token": "6aa6fa91e0d1492e812eb7e57c47df6e",
+      "ann_token": "2019267b05624caf8cbdf9db842d3cf5",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -2.70636894853244,
+          9.041012790527134,
+          -0.4100977727470255
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.2091863052818366
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -2.7095565795898438,
+            8.843940734863281,
+            -1.3489574193954468
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9340468645095825,
+            4.5633955001831055,
+            1.9643380641937256
+          ],
+          "yaw_lidar": 2.400282382965088,
+          "velocity_lidar": [
+            -1.0716651678085327,
+            1.5958459377288818
+          ]
+        },
+        "score": 0.9737886786460876,
+        "label": "car",
+        "center_distance_m": 0.9593252796732363,
+        "prediction_index": 3
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 35,
+      "sample_token": "aa581aac963a4fad848ac11fe66e8637",
+      "ann_token": "1263af5649bd4c6caa33272276a0329c",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -3.2539736063288562,
+          8.585184258121318,
+          -0.31311671576599154
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.3618086610644826
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -3.2694320678710938,
+            8.629386901855469,
+            -1.2826802730560303
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9451888799667358,
+            4.583589553833008,
+            1.9446150064468384
+          ],
+          "yaw_lidar": 2.3089921474456787,
+          "velocity_lidar": [
+            -1.0639598369598389,
+            1.3497580289840698
+          ]
+        },
+        "score": 0.9677533507347107,
+        "label": "car",
+        "center_distance_m": 0.9706937361347581,
+        "prediction_index": 3
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 36,
+      "sample_token": "67e5f88901214f3aa03d68e028185e22",
+      "ann_token": "cad8d5a3f7cc4c55bc44da68369f49da",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -3.6857314368046716,
+          8.014327201291007,
+          -0.2697176957236426
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.4925229514033345
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -3.7898597717285156,
+            7.885284423828125,
+            -1.1794888973236084
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.8877747058868408,
+            4.537023067474365,
+            1.9145407676696777
+          ],
+          "yaw_lidar": 2.142817974090576,
+          "velocity_lidar": [
+            -0.6028460264205933,
+            0.688366711139679
+          ]
+        },
+        "score": 0.9744758605957031,
+        "label": "car",
+        "center_distance_m": 0.9247585564946088,
+        "prediction_index": 2
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 37,
+      "sample_token": "29e056fc277543c9bc42310b122c640e",
+      "ann_token": "d02856dbe859476f9635f449d23aa211",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -4.002350984993855,
+          7.2374518604150895,
+          -0.220326370114224
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.6002447376494975
+      },
+      "matched": {
+        "box": {
+          "center_lidar": [
+            -4.129817962646484,
+            7.343006134033203,
+            -1.1161596775054932
+          ],
+          "dims_lwh_or_dxdydz": [
+            1.9226510524749756,
+            4.698323726654053,
+            1.942094326019287
+          ],
+          "yaw_lidar": 2.0876097679138184,
+          "velocity_lidar": [
+            -2.9698894650209695e-06,
+            1.0906008355959784e-05
+          ]
+        },
+        "score": 0.9724984169006348,
+        "label": "car",
+        "center_distance_m": 0.9109922336126273,
+        "prediction_index": 2
+      },
+      "status": "matched"
+    },
+    {
+      "scene": "scene-0061",
+      "frame": 38,
+      "sample_token": "ed5fc18c31904f96a8f0dbb99ff069c0",
+      "ann_token": "bc3180b07f8e4a728f504ded654df56f",
+      "instance_token": "c1958768d48640948f6053d04cffd35b",
+      "gt_box": {
+        "center_lidar": [
+          -4.278894773392423,
+          6.76180533393403,
+          -0.20322912114084454
+        ],
+        "wlh": [
+          1.907,
+          4.727,
+          1.957
+        ],
+        "yaw_lidar": 2.6578267971279046
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 0,
+      "sample_token": "5991fad3280c4f84b331536c32001a04",
+      "ann_token": "d24d107bd33540bda5934a87cdbb58aa",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.737697813172105,
+          -32.28657465024683,
+          -2.3210923492687114
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5949823007766541
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 1,
+      "sample_token": "2578329fc3ae484bb23ef766808f4be5",
+      "ann_token": "db3391fd150a48ef9d2b74dc37432d8d",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.5377638246535632,
+          -32.41330700791744,
+          -2.121865606291273
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5993692165944966
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 2,
+      "sample_token": "8057958576034e51bac9bdc5740128d5",
+      "ann_token": "96512a2019f2467dbaa8ace839775000",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.37927126109628045,
+          -32.771680896080625,
+          -2.1300352120155726
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.6043314499346255
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 3,
+      "sample_token": "23799328f65843fc9e0c71f2bfbe90ef",
+      "ann_token": "84b234c1349140b68305c7532a533525",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.2021431247487164,
+          -33.157779306954865,
+          -2.276078919498651
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5964453082917625
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 4,
+      "sample_token": "6af01b48aec7475eac1f8e9add0276ff",
+      "ann_token": "8bcd0ff943b04dca9514126711d89338",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.03131086471508778,
+          -33.652582258288675,
+          -2.4008540606082533
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5867134347222651
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 5,
+      "sample_token": "df7066fa5f0d4b708982747cc3feed14",
+      "ann_token": "61ba3ceafdac4b7b9575e8443e8a7a26",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.2405177192486908,
+          -34.03282447370149,
+          -2.3799756619104144
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5779456174646187
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 6,
+      "sample_token": "5f6cc6483988439a824cec99e28bb5b9",
+      "ann_token": "8fec1b493cd047d6aa1cb44829db070e",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.34503144376207706,
+          -34.44528727185841,
+          -2.3087770337297893
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5783315500338981
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 7,
+      "sample_token": "c9304cf98aad4ff0bb5b0cff0aab65d2",
+      "ann_token": "0cc8e2ba22c24530b5b767b6e415c68e",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.5015466177397037,
+          -35.032485196960586,
+          -2.260798721604116
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5785122747475313
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 8,
+      "sample_token": "79937d5eae1d450499677a0dcffa210c",
+      "ann_token": "5ae6403aacf44a359958bf1e74de5513",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.6758245212875538,
+          -35.49058072949999,
+          -2.359232162103188
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5774992285821696
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 9,
+      "sample_token": "5c85640c10d9485c86bf6eb44778c002",
+      "ann_token": "643aa66bda654e02852680b1b587ee8e",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.7871850062605747,
+          -35.71695362891366,
+          -2.4089623523445574
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5725423805378684
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 10,
+      "sample_token": "91d9058720eb4c25a172236e14e11085",
+      "ann_token": "a8276200958a4907abba72eea9b68a40",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.9654246082022141,
+          -36.059539542999694,
+          -2.4356380484118283
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.564749736984374
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 11,
+      "sample_token": "9768a199e4884a0db50d015703efe969",
+      "ann_token": "df75d4e0ebe24419b018438df91bf4ee",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -1.0320950877633575,
+          -36.480066168643,
+          -2.7125913672976623
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5596573994612286
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 12,
+      "sample_token": "39bc0a6b3692446d8ba3bde3d6a0774e",
+      "ann_token": "72bf5262234f43db96e5411a4ed26267",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.8090651550358801,
+          -36.82632643626623,
+          -2.6743262326004196
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5634904833495173
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 13,
+      "sample_token": "f6ef25ab02c0483b9df411ed84873f41",
+      "ann_token": "c93f0f089a014e0d8643d8e7909a4fa2",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.5405200627388087,
+          -37.18170261070141,
+          -2.904461663298199
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5696798063291009
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 14,
+      "sample_token": "576f17c305324ed7bf460f0110617355",
+      "ann_token": "1d8fca7441844d53ae1b3f7e651ef4e7",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.29154238961165935,
+          -37.45216078124708,
+          -2.717752624111316
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.575707235755469
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 15,
+      "sample_token": "0fa505e5dd804d3b9f9f076d23b28d6d",
+      "ann_token": "e8988aad268a48f8bdbe198c6a998759",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.08589551214998259,
+          -37.54251316411699,
+          -2.6773562734140897
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5812162584773506
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 16,
+      "sample_token": "447c96d132e9494e8b03050e8dcae124",
+      "ann_token": "b6067a8a542e40469a9593b485ee9c38",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.014119968246007211,
+          -37.63386818594724,
+          -1.9679972758347573
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.583568857980799
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 17,
+      "sample_token": "baaa60749cd04db7952fd8f4ef8ac837",
+      "ann_token": "97766454bc7344ae9a48fa56a7037070",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.10339120096980009,
+          -37.85731172760799,
+          -2.528491643314613
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5790806316382127
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 18,
+      "sample_token": "d7387fb5a21d40a990a5842cca61af1c",
+      "ann_token": "e0ed4107d6864af7a4ad34ff5cdf933f",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.12287162890755457,
+          -38.16249884947142,
+          -2.3104652865444852
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.577097412972524
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 19,
+      "sample_token": "252b65dd79ce4712af1b898b64ea3b98",
+      "ann_token": "314af644cfa34d8babf94b9470079824",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.3209454486361068,
+          -38.553114929446345,
+          -2.473184901070529
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.574999789659656
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 20,
+      "sample_token": "0d7263a5b8264cad996582d6219ef1f2",
+      "ann_token": "da26e1a50b1240af9f79d4d556be1504",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.90322106770495,
+          -38.69765123108535,
+          -2.8326241949201765
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.561854714192142
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 21,
+      "sample_token": "8017a35b9b5e476289a89bd098a4a1d1",
+      "ann_token": "a883a4de55ff42d2a9c7b559224cf215",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -1.2610966616956034,
+          -38.299743584791436,
+          -2.4670776786136197
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5513930633579236
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 22,
+      "sample_token": "8580e9a249b64b59bead9d80c0e13e8b",
+      "ann_token": "52db972f329b4e29b9c7a91bb2628e34",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -1.5430032258029527,
+          -37.47711293559558,
+          -2.9182126611146995
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.542012875172647
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 23,
+      "sample_token": "5f3fc3c1d08b47cabc1bbca600abbfa8",
+      "ann_token": "acdb5d1ab876439a85ae44ec6b451ba9",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -1.662345602687401,
+          -36.56578112338313,
+          -2.337576567171603
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5352608511134511
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 24,
+      "sample_token": "7ff999a1242e4573a81dd3a6f0c158a2",
+      "ann_token": "6428d6f7088b47b18a2900626e57a154",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -1.6205089629739264,
+          -35.711201515715146,
+          -1.7719401306174942
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5263721496390064
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 25,
+      "sample_token": "0402e40724984f3b833496067d46c771",
+      "ann_token": "080dc1f2f4724d38b657624b57dca1be",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -1.1782126323312974,
+          -35.08501646829399,
+          -2.364425776967463
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5298605906406917
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 26,
+      "sample_token": "6e004695af1549c398a52b5c95e22060",
+      "ann_token": "8efa83974fbb45668cf93c4978b98659",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.6669889768323303,
+          -34.62675497008918,
+          -2.0279099656297332
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5475043860985058
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 27,
+      "sample_token": "ba2491f55619445e9d2e472f39f3b01b",
+      "ann_token": "a1c35c876b02402d941ed44b9f50b9cc",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.1396092246206312,
+          -34.41560941417937,
+          -2.188826629366044
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5675295418913262
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 28,
+      "sample_token": "2e024439286d469f8f743fe9266c0e56",
+      "ann_token": "22bb9224182c4d7abbda26ebea4bee24",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.09034175449142821,
+          -34.3602734145922,
+          -2.4238613043144754
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5806066870553825
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 29,
+      "sample_token": "ff007cb7b78443e6887401d694f0d369",
+      "ann_token": "a77884f2251849338eb01921453a1b85",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.053018771942691514,
+          -34.558843553726135,
+          -2.5710814512458677
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5763833449955735
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 30,
+      "sample_token": "b2e2ffeabf91451cb31a79649bfd95df",
+      "ann_token": "ea3b7d0d071b437c810b9338bf56d0d2",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.04108111550219206,
+          -34.71237690740053,
+          -2.5288963799004436
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5737101632806956
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 31,
+      "sample_token": "21342b260f964064855aa8ad1e741a22",
+      "ann_token": "7e77bc9d5c444c91beccfe2551f738e5",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.027485713506831856,
+          -34.79096014831819,
+          -2.390722405032579
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5703366304747384
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 32,
+      "sample_token": "9a0a16d628ae41d1ab25c9cdfc66d6a1",
+      "ann_token": "93f0d7a572534888b1aeecff85c33412",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.03907447353644842,
+          -34.866646394042995,
+          -2.3974919860441415
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5682783738491153
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 33,
+      "sample_token": "521cde13efcc4f7cb5f93db99cce30f4",
+      "ann_token": "2a6778de3d094dc69140f1b4c607bd8e",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          0.0013939062015253488,
+          -35.07592106746485,
+          -2.4713048484832356
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5648340302768557
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 34,
+      "sample_token": "96d915e8b7e44bacba3c78e76a924e5c",
+      "ann_token": "97b973f73697445683b6024f84321b8a",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.11606371092557063,
+          -35.12995997679772,
+          -2.5371622239951295
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5657988162663867
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 35,
+      "sample_token": "e426ccb3e7874894b16e06774ae5ec42",
+      "ann_token": "e3a17eead6c6484e9907ebad8acb8c05",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.2076031435435671,
+          -35.38373709196867,
+          -2.422837165264908
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5675637806981693
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 36,
+      "sample_token": "c5a8f6d7a0fe4858b318aeac2524098f",
+      "ann_token": "85d2137a952c4526a3d3ba85752bd6ef",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.36251305049617977,
+          -35.66980515999013,
+          -2.5636638493783357
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5679750956902665
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 37,
+      "sample_token": "ed1eee39e3dd4c30a3d932e3ceaa92c2",
+      "ann_token": "120efa1a83a1497cbbc0a54c15f741de",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.5322549903613727,
+          -36.14894539650876,
+          -2.7654677958700065
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5620304130377505
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 38,
+      "sample_token": "728e3e32df3c413389cb7e233de96ac4",
+      "ann_token": "0c1f071440054d02893742de68737548",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.7496047028834433,
+          -36.64311207868873,
+          -2.435388693147772
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.553111242654424
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 39,
+      "sample_token": "9c56003504024697a5c8d1cb9355a335",
+      "ann_token": "2456ba7db63843ffbbdb282544af67bd",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.8604793188668284,
+          -36.88427268204968,
+          -2.248302967683582
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5529395420550076
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    },
+    {
+      "scene": "scene-0655",
+      "frame": 40,
+      "sample_token": "35833ae5808e4ef186d1fdebac3d9cf6",
+      "ann_token": "eccb82f0ca1d4f019594f0f1bb669274",
+      "instance_token": "c56ebf9c16dc44b8b9cd34fb79f40bc6",
+      "gt_box": {
+        "center_lidar": [
+          -0.6921213867471,
+          -37.018196480505196,
+          -2.706227151621851
+        ],
+        "wlh": [
+          2.026,
+          4.617,
+          1.743
+        ],
+        "yaw_lidar": 1.5566340972250579
+      },
+      "matched": null,
+      "status": "closest_car_prediction_too_far"
+    }
+  ]
+}

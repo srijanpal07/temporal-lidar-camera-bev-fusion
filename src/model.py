@@ -147,7 +147,7 @@ class EfficientNetCropEncoder(nn.Module):
 # Temporal aggregation: GRU or Transformer (#17, #18)
 # ---------------------------------------------------------------------------
 
-_COMBINED_DIM = 256 + 128 + 32   # bev_feat + crop_feat + box_feat = 416
+_COMBINED_DIM = 256 + 128 + 64   # bev_feat + crop_feat + box_feat = 448
 
 
 class _LearnedPositionalEncoding(nn.Module):
@@ -182,7 +182,8 @@ class TemporalVelocityPredictor(nn.Module):
 
     Temporal variants (temporal_model):
       'gru'         — GRU, hidden_size controls output dim
-      'transformer' — 2-layer TransformerEncoder, 4 heads, learnable positional encoding (#17/#18)
+      'transformer' — TransformerEncoder with learnable positional encoding (#17/#18);
+                      depth/width controlled by num_layers/nhead/dim_feedforward
 
     Outputs are in normalized label space — denormalize with label_mean/label_std from checkpoint.
     """
@@ -193,7 +194,10 @@ class TemporalVelocityPredictor(nn.Module):
                  crop_encoder: str = 'lightweight',
                  bev_channels: int = 3,
                  crop_channels: int = 3,
-                 temporal_model: str = 'gru'):
+                 temporal_model: str = 'gru',
+                 nhead: int = 4,
+                 num_layers: int = 2,
+                 dim_feedforward: int = 512):
         super().__init__()
         self.T              = T
         self.bev_channels   = bev_channels
@@ -210,19 +214,19 @@ class TemporalVelocityPredictor(nn.Module):
         else:
             self.crop_encoder = CropEncoder(dropout=dropout, in_ch=crop_channels)
 
-        self.box_proj = nn.Linear(box_dim, 32)
+        self.box_proj = nn.Linear(box_dim, 64)
 
         # Temporal aggregation — GRU or Transformer
         if temporal_model == 'transformer':
             encoder_layer = nn.TransformerEncoderLayer(
                 d_model=_COMBINED_DIM,
-                nhead=4,
-                dim_feedforward=512,
+                nhead=nhead,
+                dim_feedforward=dim_feedforward,
                 dropout=dropout,
                 batch_first=True,
             )
             self.pos_enc     = _LearnedPositionalEncoding(_COMBINED_DIM)
-            self.transformer = nn.TransformerEncoder(encoder_layer, num_layers=2)
+            self.transformer = nn.TransformerEncoder(encoder_layer, num_layers=num_layers)
             # Project last-token output to hidden_size so the head is identical for both paths
             self.temporal_proj = nn.Linear(_COMBINED_DIM, hidden_size)
         else:  # gru (default)
@@ -238,6 +242,9 @@ class TemporalVelocityPredictor(nn.Module):
             nn.Linear(64, 2),   # [vx, vy]
         )
 
+        nn.init.normal_(self.head[-1].weight, std=0.01)
+        nn.init.zeros_(self.head[-1].bias)
+
     def forward(self, bev_stack: torch.Tensor,
                 crop_stack: torch.Tensor,
                 box_params: torch.Tensor) -> torch.Tensor:
@@ -246,26 +253,34 @@ class TemporalVelocityPredictor(nn.Module):
         crop_stack: (B, T*crop_channels, 64, 64)
         box_params: (B, T, box_dim)
         """
-        B = bev_stack.shape[0]
+        B    = bev_stack.shape[0]
+        T_kf = box_params.shape[1]   # keyframe count (= T, not T*2 when use_subframes)
 
-        # Merge the T timesteps into the batch dim so both encoders run once
-        # instead of T separate forward passes through the Python loop.
-        bev_feats  = self.bev_encoder(
+        # BEV: self.T may equal T_kf*2 when use_subframes interleaves far+near BEVs.
+        bev_feats = self.bev_encoder(
             bev_stack.view(B * self.T, self.bev_channels,
                            bev_stack.shape[2], bev_stack.shape[3])
-        ).view(B, self.T, -1)                                        # (B, T, 256)
+        ).view(B, self.T, -1)                                         # (B, T_bev, 256)
 
+        # Crops and box params are keyed to keyframes only.
         crop_feats = self.crop_encoder(
-            crop_stack.view(B * self.T, self.crop_channels, 64, 64)
-        ).view(B, self.T, -1)                                        # (B, T, 128)
-        box_feats  = self.box_proj(box_params)                       # (B, T, 32)
+            crop_stack.view(B * T_kf, self.crop_channels, 64, 64)
+        ).view(B, T_kf, -1)                                           # (B, T_kf, 128)
+        box_feats  = self.box_proj(box_params)                        # (B, T_kf,  32)
 
-        combined = torch.cat([bev_feats, crop_feats, box_feats], dim=-1)  # (B, T, 416)
+        # When T_bev > T_kf (subframes), repeat-interleave crop/box so every BEV
+        # step has a matching crop and box feature: [kf0,kf0,kf1,kf1,...].
+        if self.T != T_kf:
+            ratio      = self.T // T_kf
+            crop_feats = crop_feats.repeat_interleave(ratio, dim=1)   # (B, T_bev, 128)
+            box_feats  = box_feats.repeat_interleave(ratio, dim=1)    # (B, T_bev,  32)
+
+        combined = torch.cat([bev_feats, crop_feats, box_feats], dim=-1)  # (B, T_bev, 416)
 
         if self.temporal_model == 'transformer':
             seq = self.pos_enc(combined)                   # (B, T, 416) + learned PE
             out = self.transformer(seq)                    # (B, T, 416)
-            ctx = self.temporal_proj(out[:, -1, :])        # (B, hidden_size) — last token
+            ctx = self.temporal_proj(out.mean(1))           # (B, hidden_size) — mean pool
         else:
             _, hidden = self.gru(combined)                 # (1, B, hidden_size)
             ctx = hidden.squeeze(0)                        # (B, hidden_size)

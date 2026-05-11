@@ -8,3 +8,5 @@ __pycache__/
 *.pyc
 .env
 outputs/checkpoints/
+detr3d/
+mmdetection3d/

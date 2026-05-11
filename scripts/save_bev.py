@@ -571,7 +571,7 @@ def _run_instance(nusc, instance_suffix: str, scene_name_override, output_dir: s
         crop_fine    = rotate_crop(crop_fine,    yaw_ref)
         crop_context = rotate_crop(crop_context, yaw_ref)
 
-        vel = velocity_to_lidar_frame(nusc, ann_token, lidar_data)
+        vel = velocity_to_lidar_frame(nusc, ann_token, ref_lidar_data)
         if vel is None:
             is_valid = False
             vel      = [float('nan'), float('nan')]
