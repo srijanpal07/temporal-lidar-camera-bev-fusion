@@ -2,6 +2,7 @@ import argparse
 import json
 import os, sys
 import time
+from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 import torch
@@ -34,6 +35,7 @@ SPLIT_MODE     = ckpt.get('split_mode',    'temporal')
 VAL_SCENES     = ckpt.get('val_scenes',    None)
 DELTA_BEV      = ckpt.get('delta_bev',     False)
 ADD_KINEMATICS = ckpt.get('add_kinematics', False)
+USE_KALMAN     = ckpt.get('use_kalman',     True)
 TEMPORAL_MODEL  = ckpt.get('temporal_model', 'gru')
 NHEAD           = ckpt.get('transformer_nhead',           4)
 NUM_LAYERS      = ckpt.get('transformer_num_layers',      2)
@@ -73,6 +75,7 @@ dataset = BEVVelocityDataset(META_PATH, DATA_DIR, T=T, split='val',
                              val_last_n=VAL_LAST_N, split_scenes=VAL_SCENES,
                              use_subframes=USE_SUBFRAMES, delta_bev=DELTA_BEV,
                              add_kinematics=ADD_KINEMATICS,
+                             use_kalman=USE_KALMAN,
                              box_noise=BOX_NOISE,
                              box_noise_params=BOX_NOISE_PARAMS,
                              rng_seed=ckpt.get('seed', 42))
@@ -110,6 +113,8 @@ with torch.no_grad():
 
         kf_last  = box.cpu()[0, -1, 8:10].numpy() if ADD_KINEMATICS else None
         kf_error = float(np.linalg.norm(kf_last - gt)) if kf_last is not None else None
+        fd_last  = box.cpu()[0, -1, 10:12].numpy() if ADD_KINEMATICS else None
+        fd_error = float(np.linalg.norm(fd_last - gt)) if fd_last is not None else None
 
         results.append({
             'sample_idx': i,
@@ -121,6 +126,7 @@ with torch.no_grad():
             'speed_error': abs(speed_pred - speed_gt),
             'vector_error': error,
             'kf_error': kf_error,
+            'fd_error': fd_error,
             'latency_ms': latencies[-1],
         })
         print(f"[{i:03d}] dist={dist_m:5.1f}m  err={error:.3f} m/s  t={latencies[-1]:.1f}ms")
@@ -144,15 +150,35 @@ with open(os.path.join(RESULTS_DIR, 'predictions.json'), 'w') as f:
     json.dump(results, f, indent=2)
 
 mae = np.mean([r['vector_error'] for r in results])
-print(f"\nMean vector error:  {mae:.4f} m/s")
-print(f"Mean latency:       {np.mean(latencies):.2f} ms/sample")
-print(f"Median latency:     {np.median(latencies):.2f} ms/sample")
 
+summary_lines = []
+summary_lines.append(f"Mean vector error:  {mae:.4f} m/s")
+summary_lines.append(f"Mean latency:       {np.mean(latencies):.2f} ms/sample")
+summary_lines.append(f"Median latency:     {np.median(latencies):.2f} ms/sample")
+
+vhat_label = "KF" if USE_KALMAN else "FD"
 kf_errors = [r['kf_error'] for r in results if r['kf_error'] is not None]
 if kf_errors:
     mean_kf_err = np.mean(kf_errors)
-    delta = mean_kf_err - mae          # positive → model is better than KF
+    delta = mean_kf_err - mae
     pct   = 100.0 * delta / mean_kf_err
     direction = "better" if delta >= 0 else "worse"
-    print(f"\nMean KF error:      {mean_kf_err:.4f} m/s")
-    print(f"Model vs KF:        {delta:+.4f} m/s  ({abs(pct):.1f}% {direction} than KF alone)")
+    summary_lines.append(f"\nMean {vhat_label} error:      {mean_kf_err:.4f} m/s")
+    summary_lines.append(f"Model vs {vhat_label}:        {delta:+.4f} m/s  ({abs(pct):.1f}% {direction} than {vhat_label} alone)")
+
+fd_errors = [r['fd_error'] for r in results if r['fd_error'] is not None]
+if fd_errors and USE_KALMAN:
+    mean_fd_err = np.mean(fd_errors)
+    delta = mean_fd_err - mae
+    pct   = 100.0 * delta / mean_fd_err
+    direction = "better" if delta >= 0 else "worse"
+    summary_lines.append(f"\nMean FD error:      {mean_fd_err:.4f} m/s")
+    summary_lines.append(f"Model vs FD:        {delta:+.4f} m/s  ({abs(pct):.1f}% {direction} than FD alone)")
+
+summary = '\n'.join(summary_lines)
+print(f"\n{summary}")
+
+summary_path = os.path.join(RESULTS_DIR, f'infer_summary_{datetime.now().strftime("%Y%m%d_%H%M%S")}.txt')
+with open(summary_path, 'w') as f:
+    f.write(summary + '\n')
+print(f"\nSummary saved to {summary_path}")

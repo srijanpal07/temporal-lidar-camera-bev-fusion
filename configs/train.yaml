@@ -6,10 +6,10 @@ data:
   delta_bev: false       # (#28) append frame-to-frame BEV diffs as extra channels → doubles bev_channels
   add_kinematics: true   # (#21/#22) append [dt, vx̂, vŷ] to box features → box_dim 7→10
   box_noise: true       # inject camera-only detector noise into box_params during training (see src/box_noise.py)
-  use_kalman_velocity: true  # use Kalman-filtered velocity for vx̂/vŷ instead of naive finite-diff
+  use_kalman_velocity: false  # use Kalman-filtered velocity for vx̂/vŷ instead of naive finite-diff
   residual_velocity: true    # predict (GT_vel − noisy_vhat) instead of full velocity; requires add_kinematics: true
   box_noise_params:
-    noise_scale: 0.5          # global σ multiplier: 0=off, 1=calibrated camera noise, 2=double
+    noise_scale: 0.8          # global σ multiplier: 0=off, 1=calibrated camera noise, 2=double
     depth_outlier_prob: 0.015 # per-frame probability of a sporadic gross depth error
     yaw_pi_flip_prob: 0.000   # per-frame probability of a 180° heading flip (±90° flip = 40% of this)
 
@@ -17,8 +17,8 @@ training:
   seed: 552702       # CSCI 5527: Version 02
   T: 4               # temporal window length (number of consecutive frames)
   batch_size: 20
-  accum_steps: 2   # gradient accumulation — effective batch = batch_size × accum_steps
-  epochs: 20
+  accum_steps: 4   # gradient accumulation — effective batch = batch_size × accum_steps
+  epochs: 40
   lr: 2.0e-4
   weight_decay_encoder:  1.0e-3   # BEV encoder + crop encoder conv weights (biases/BN params excluded)
   weight_decay_temporal: 1.0e-2   # Transformer weight matrices (1e-3 if using GRU)

@@ -6,6 +6,7 @@ import yaml
 import numpy as np
 import torch
 import torch.nn as nn
+from datetime import datetime
 from tqdm import tqdm
 
 import matplotlib
@@ -71,8 +72,12 @@ torch.cuda.manual_seed_all(SEED)
 torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
 
-os.makedirs(CKPT_DIR, exist_ok=True)
-os.makedirs(PLOTS_DIR, exist_ok=True)
+RESULTS_DIR = cfg['output'].get('results_dir', 'outputs/results')
+os.makedirs(CKPT_DIR,    exist_ok=True)
+os.makedirs(PLOTS_DIR,   exist_ok=True)
+os.makedirs(RESULTS_DIR, exist_ok=True)
+RUN_TIMESTAMP  = datetime.now().strftime('%Y%m%d_%H%M%S')
+TRAIN_LOG_PATH = os.path.join(RESULTS_DIR, f'train_log_{RUN_TIMESTAMP}.csv')
 
 print(f"=== Config: {args.config} ===")
 print(f"  SEED       = {SEED}")
@@ -313,6 +318,29 @@ for epoch in range(EPOCHS):
     val_losses.append(val_loss)
     print(f"Epoch {epoch+1:03d} | train={train_loss:.4f} | val={val_loss:.4f} | lr={current_lr:.2e}")
 
+    with open(TRAIN_LOG_PATH, 'a') as _f:
+        if epoch == 0:
+            _f.write(f"# run:            {RUN_TIMESTAMP}\n")
+            _f.write(f"# seed:           {SEED}\n")
+            _f.write(f"# T:              {T}\n")
+            _f.write(f"# batch_size:     {BATCH_SIZE}  (effective {BATCH_SIZE * ACCUM_STEPS})\n")
+            _f.write(f"# epochs:         {EPOCHS}\n")
+            _f.write(f"# lr:             {LR}\n")
+            _f.write(f"# scheduler:      {SCHEDULER}\n")
+            _f.write(f"# grad_clip:      {GRAD_CLIP}\n")
+            _f.write(f"# wd_encoder:     {WD_ENCODER}  wd_temporal: {WD_TEMPORAL}  wd_other: {WD_OTHER}\n")
+            _f.write(f"# hidden_size:    {HIDDEN_SIZE}\n")
+            _f.write(f"# dropout:        {DROPOUT}\n")
+            _f.write(f"# temporal_model: {TEMPORAL_MODEL}\n")
+            if TEMPORAL_MODEL == 'transformer':
+                _f.write(f"# transformer:    {NUM_LAYERS}L x {NHEAD}H x FFN{DIM_FEEDFORWARD}\n")
+            _f.write(f"# bev_encoder:    {BEV_ENCODER}  crop_encoder: {CROP_ENCODER}\n")
+            _f.write(f"# bev_channels:   {BEV_CHANNELS}\n")
+            _f.write(f"# add_kinematics: {ADD_KINEMATICS}  box_noise: {BOX_NOISE}  residual_vel: {RESIDUAL_VEL}\n")
+            _f.write(f"# split_mode:     {SPLIT_MODE}\n")
+            _f.write('epoch,train_loss,val_loss,lr\n')
+        _f.write(f"{epoch+1},{train_loss:.6f},{val_loss:.6f},{current_lr:.2e}\n")
+
     # Save best model
     if val_loss < best_val_loss:
         best_val_loss = val_loss
@@ -347,6 +375,7 @@ for epoch in range(EPOCHS):
             'use_subframes':  USE_SUBFRAMES,
             'delta_bev':      DELTA_BEV,
             'add_kinematics': ADD_KINEMATICS,
+            'use_kalman':     USE_KALMAN,
             'temporal_model': TEMPORAL_MODEL,
             'transformer_nhead':           NHEAD,
             'transformer_num_layers':      NUM_LAYERS,
@@ -386,6 +415,7 @@ torch.save({
     'use_subframes':  USE_SUBFRAMES,
     'delta_bev':      DELTA_BEV,
     'add_kinematics': ADD_KINEMATICS,
+    'use_kalman':     USE_KALMAN,
     'temporal_model': TEMPORAL_MODEL,
     'transformer_nhead':           NHEAD,
     'transformer_num_layers':      NUM_LAYERS,

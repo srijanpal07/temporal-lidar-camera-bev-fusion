@@ -49,10 +49,13 @@ CONFIGS = {
 parser = argparse.ArgumentParser()
 parser.add_argument("--version", choices=["mini", "full"], default="full",
                     help="Dataset version to filter (default: full)")
+parser.add_argument("--dataroot", default=None,
+                    help="Override path to nuScenes root (e.g. /mnt/ssd/raw_full)")
 args = parser.parse_args()
 
 cfg  = CONFIGS[args.version]
-nusc = NuScenes(version=cfg["version"], dataroot=cfg["dataroot"], verbose=False)
+dataroot = args.dataroot if args.dataroot else cfg["dataroot"]
+nusc = NuScenes(version=cfg["version"], dataroot=dataroot, verbose=False)
 
 ALL_CAMERAS = ['CAM_FRONT', 'CAM_FRONT_LEFT', 'CAM_FRONT_RIGHT',
                'CAM_BACK',  'CAM_BACK_LEFT',  'CAM_BACK_RIGHT']

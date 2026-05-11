@@ -676,6 +676,8 @@ def main():
                         help="Dataset version to use (default: full).")
     parser.add_argument('--batch',   action='store_true',
                         help="Process all instances from datasets/filtered_{version}.csv.")
+    parser.add_argument('--dataroot', default=None,
+                        help="Override path to nuScenes root (e.g. /mnt/ssd/raw_full).")
     args = parser.parse_args()
 
     if not args.instance and not args.batch:
@@ -689,7 +691,8 @@ def main():
         'full': {'dataroot': os.path.join(_datasets_dir, 'raw_full'), 'version': 'v1.0-trainval'},
     }
     _cfg = _configs[args.version]
-    nusc = NuScenes(version=_cfg['version'], dataroot=_cfg['dataroot'], verbose=True)
+    dataroot = args.dataroot if args.dataroot else _cfg['dataroot']
+    nusc = NuScenes(version=_cfg['version'], dataroot=dataroot, verbose=True)
 
     if args.batch:
         csv_path = os.path.join(_datasets_dir, f"filtered_{args.version}.csv")
