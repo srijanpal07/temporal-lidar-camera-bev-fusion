@@ -7,3 +7,5 @@ rerun-sdk==0.22.1
 torch>=2.7,<3
 pyyaml>=6.0
 matplotlib>=3.7
+scipy>=1.11
+opencv-python>=4.8

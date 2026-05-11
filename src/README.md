@@ -7,8 +7,12 @@ src/
 ├── __init__.py
 ├── bev.py       # Shared BEV helpers
 ├── dataset.py   # BEVVelocityDataset — temporal sliding-window PyTorch dataset
-├── detection_dataset.py  # CameraVehicleDetectionDataset — RGB-only vehicle detection
-├── detection_model.py    # CameraBoxDetector — dense 2D detector + distance head
+├── distance_dataset.py # LOS projected-box dataset for distance learning
+├── distance_model.py   # Class-conditioned box-only distance regressor
+├── distance_video.py   # MP4 renderer for model distance predictions
+├── nuscenes_classes.py # Shared nuScenes detection class mapping
+├── nuscenes_projection.py # Camera projection helpers for nuScenes annotations
+├── nuscenes_video.py # MP4 renderer for projected nuScenes camera boxes
 ├── model.py     # TemporalVelocityPredictor — BEV encoder + GRU velocity predictor
 └── utils.py     # Shared helper utilities
 ```
@@ -92,23 +96,48 @@ pred_ms = pred * label_std + label_mean
 
 ---
 
-## Camera-only detection modules
+## Box Distance Learning Modules
 
-### `detection_dataset.py` — `CameraVehicleDetectionDataset`
+### `distance_dataset.py` — `NuScenesBoxDistanceDataset`
 
-Builds a detection dataset from **camera frames only**. Each sample is a temporal RGB clip from one configured camera. Ground-truth 2D boxes are created by projecting nuScenes 3D vehicle annotations into the image plane.
+Builds a training set directly from nuScenes projected annotations. Each record
+represents one LOS-visible projected object box in one camera view. The model
+features are intentionally limited to detector-like metadata:
+- normalized 2D box center, size, area, aspect, bottom coordinate, and visible fraction
+- nuScenes detection class id
+- camera id
 
-Each dataset item returns:
-- `image` — `(T*3, H, W)` temporal RGB tensor
-- dense training targets for objectness, center offsets, box size, and distance
-- padded GT boxes for evaluation
+Labels are ego-to-object distances in metres. Records also keep metadata such as
+scene, camera, annotation token, raw bbox, visibility token, and ego-frame center.
 
-### `detection_model.py` — `CameraBoxDetector`
+### `distance_model.py` — `ClassConditionedDistanceRegressor`
 
-Dense detector that predicts:
-- objectness per grid cell
-- center offsets within the cell
-- 2D box width and height
-- distance to the detected vehicle
+Small MLP for monocular distance learning from boxes. It concatenates box
+features with learned class and camera embeddings, then regresses log-distance.
+The class embedding is how different nuScenes object classes get different size
+and distance statistics without requiring separate per-class models.
 
-`decode_detections(...)` converts model outputs into scored 2D boxes and distances for evaluation.
+### `distance_video.py`
+
+Loads a trained distance checkpoint, projects LOS boxes for a scene, runs the
+distance model on each box, and renders an MP4 with predicted distance, ground
+truth distance, and signed error labels.
+
+### `nuscenes_classes.py`
+
+Defines the nuScenes detection class set and maps raw nuScenes category names to
+the shared class ids used by projection, training, and evaluation.
+
+### `nuscenes_projection.py`
+
+Projects raw nuScenes sample annotations into camera images using the dataset's
+ego pose, calibrated sensor records, and camera intrinsics. The returned records
+include 2D image boxes, ego-frame center vectors, ego-to-vehicle distances, and
+the visible fraction left after LOS filtering.
+
+### `nuscenes_video.py`
+
+Builds the first nuScenes-only output artifact: an MP4 where each camera frame has
+LOS-filtered 2D vehicle boxes drawn on it. The default layout tiles all six
+cameras into one video frame in left/center/right surround order, while
+single-camera videos can be rendered by passing one camera name through the CLI.

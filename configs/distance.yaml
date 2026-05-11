@@ -1,0 +1,48 @@
+data:
+  dataroot: datasets/raw
+  version: v1.0-mini
+  cameras:
+    - CAM_FRONT_LEFT
+    - CAM_FRONT
+    - CAM_FRONT_RIGHT
+    - CAM_BACK_LEFT
+    - CAM_BACK
+    - CAM_BACK_RIGHT
+  class_names:
+    - car
+    - truck
+    - construction_vehicle
+    - bus
+    - trailer
+    - barrier
+    - motorcycle
+    - bicycle
+    - pedestrian
+    - traffic_cone
+  max_distance: 80.0
+  min_visibility_token: 2
+  min_visible_fraction: 0.5
+  min_visible_area: 25
+  require_los: true
+
+model:
+  class_embed_dim: 16
+  camera_embed_dim: 8
+  hidden_dims: [128, 128, 64]
+  dropout: 0.1
+
+training:
+  batch_size: 128
+  epochs: 60
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  val_scene_count: 2
+  num_workers: 0
+  seed: 7
+  smooth_l1_beta: 0.1
+
+output:
+  ckpt_dir: outputs/distance/checkpoints
+  plots_dir: outputs/distance/plots
+  results_dir: outputs/distance/results
+  cache_path: outputs/distance/cache/distance_records.json

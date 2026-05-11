@@ -93,42 +93,62 @@ See [datasets/README.md](datasets/README.md) for full details.
 
 ```
 1. check_dataset.py   → confirm raw dataset loaded correctly
-2. filter_dataset.py  → find qualifying vehicle instance tokens
-3. visualize.py       → inspect a scene or specific vehicle
-4. save_bev.py        → generate BEV data for each instance token
-5. check_bev.py       → verify saved data is correct
-6. train.py           → train the model, saves checkpoints/best_model.pt
-7. infer.py           → run inference, saves results/predictions.json
+2. verify_camera_boxes.py → verify LOS 2D projected box placement
+3. distance_pipeline.py → cache processed box records, train, and evaluate
+4. test_distance_scene.py → test one scene with a trained checkpoint
 ```
 
-## Camera-Only Vehicle Detection
+## Monocular Distance From Boxes
 
-There is now a separate **camera-only** detection baseline for predicting **2D vehicle bounding boxes from video frames**, with **nuScenes/LiDAR-derived annotations used only as ground truth**.
+The active learning path is based directly on the **nuScenes dataset**:
+camera boxes are the model input, and nuScenes annotations/calibration provide
+the ground truth projected boxes, LOS filtering, object classes, and distances.
 
 Current setup:
-- Input: temporal RGB clips from the six nuScenes cameras
-- Supervision: projected vehicle boxes from nuScenes annotations
-- Auxiliary target: ego-to-vehicle distance in metres derived from the same ground-truth annotations
+- Input: LOS 2D detection boxes, object class id, and camera id
+- Supervision: ego-to-object distance from nuScenes annotations
+- Classes: nuScenes detection classes (`car`, `truck`, `bus`, `pedestrian`, etc.)
+- Box filtering: drops low-visibility nuScenes annotations and requires a visible 2D center/box
+- First verification step: export a standard 30 fps, 15 second video overlay
 - Split: last 2 scenes for validation, remaining scenes for training
 
-Train the detector:
+Verify projected boxes before training:
 
 ```bash
-python scripts/train_detector.py --config configs/detect.yaml
+python scripts/verify_camera_boxes.py --scene scene-1094 --duration-sec 15 --show-vectors
 ```
 
-Evaluate on the validation split:
+Train and evaluate the distance regressor:
 
 ```bash
-python scripts/eval_detector.py --checkpoint outputs/detection/checkpoints/best_detector.pt
+python scripts/distance_pipeline.py --config configs/distance.yaml
+```
+
+The first run processes projected box records into
+`outputs/distance/cache/distance_records.json`. Later runs reuse that cache. To
+force data processing again after changing data/projection settings:
+
+```bash
+python scripts/distance_pipeline.py --config configs/distance.yaml --reprocess
+```
+
+Test a trained checkpoint on a particular scene:
+
+```bash
+python scripts/test_distance_scene.py --scene scene-1094
 ```
 
 Outputs:
-- `outputs/detection/checkpoints/best_detector.pt`
-- `outputs/detection/plots/detector_loss.png`
-- `outputs/detection/results/detector_eval.json`
+- `outputs/projection_checks/`
+- `outputs/distance/cache/distance_records.json`
+- `outputs/distance/checkpoints/best_distance_model.pt`
+- `outputs/distance/plots/distance_training.png`
+- `outputs/distance/results/distance_eval.json`
+- `outputs/distance/results/scene-1094_all_cameras_distance_predictions.mp4`
 
-This detector does **not** use LiDAR as input. LiDAR/nuScenes data is only used to generate the training targets.
+This path uses nuScenes metadata, camera images, calibration, and annotations directly.
+See [docs/monocular_distance_learning.md](docs/monocular_distance_learning.md) for the
+paper-grounded design notes.
 
 ---
 
@@ -139,6 +159,12 @@ This detector does **not** use LiDAR as input. LiDAR/nuScenes data is only used 
 | `check_dataset.py` | Verify the raw nuScenes dataset loaded correctly |
 | `filter_dataset.py` | Find `vehicle.car` instances persistently visible in front cameras |
 | `visualize.py` | Rerun 3D visualizer with LiDAR, cameras, boxes, and velocity arrows |
+| `verify_camera_boxes.py` | Export MP4 camera overlays to verify projected box placement |
+| `distance_pipeline.py` | Cache distance records, train the distance regressor, and evaluate validation scenes |
+| `test_distance_scene.py` | Run a trained distance checkpoint on one scene and render prediction video |
+| `train_distance.py` | Train the class-conditioned distance regressor from LOS 2D boxes |
+| `eval_distance.py` | Evaluate box-only distance predictions by class and overall error |
+| `render_distance_video.py` | Render 15s MP4 result videos with model-predicted distances |
 | `save_bev.py` | Generate and save BEV arrays, crops, labels, and metadata for training |
 | `check_bev.py` | Sanity-check the output of `save_bev.py` |
 | `train.py` | Train `TemporalVelocityPredictor` with MSE loss, saves best checkpoint |
