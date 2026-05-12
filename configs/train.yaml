@@ -1,12 +1,12 @@
 data:
-  data_dir: datasets/bev_data
-  meta_path: datasets/bev_data/metadata.json
+  data_dir: /mnt/datasets/bev_data
+  meta_path: /mnt/datasets/bev_data/metadata.json
   nuscenes_version: full   # 'mini' or 'full' — selects the official nuScenes scene split
   use_subframes: false  # (#27) interleave near+far BEVs per keyframe → doubles T for model
   delta_bev: false       # (#28) append frame-to-frame BEV diffs as extra channels → doubles bev_channels
   add_kinematics: true   # (#21/#22) append [dt, vx̂, vŷ] to box features → box_dim 7→10
   box_noise: true       # inject camera-only detector noise into box_params during training (see src/box_noise.py)
-  use_kalman_velocity: false  # use Kalman-filtered velocity for vx̂/vŷ instead of naive finite-diff
+  use_kalman_velocity: true  # use Kalman-filtered velocity for vx̂/vŷ instead of naive finite-diff
   residual_velocity: true    # predict (GT_vel − noisy_vhat) instead of full velocity; requires add_kinematics: true
   box_noise_params:
     noise_scale: 0.8          # global σ multiplier: 0=off, 1=calibrated camera noise, 2=double
@@ -16,9 +16,9 @@ data:
 training:
   seed: 552702       # CSCI 5527: Version 02
   T: 4               # temporal window length (number of consecutive frames)
-  batch_size: 20
+  batch_size: 10
   accum_steps: 4   # gradient accumulation — effective batch = batch_size × accum_steps
-  epochs: 40
+  epochs: 10
   lr: 2.0e-4
   weight_decay_encoder:  1.0e-3   # BEV encoder + crop encoder conv weights (biases/BN params excluded)
   weight_decay_temporal: 1.0e-2   # Transformer weight matrices (1e-3 if using GRU)
@@ -27,6 +27,7 @@ training:
   val_last_n: 5      # only used when split_mode: temporal
   scheduler: cosine  # 'cosine' (CosineAnnealingLR) or 'plateau' (ReduceLROnPlateau)
   grad_clip: 1.0     # max gradient norm; set to 0 to disable
+  huber_delta: 0.5  # Huber loss transition point; L2 below ~0.22 m/s (vx) / ~0.76 m/s (vy), L1 above
 
 model:
   hidden_size: 256

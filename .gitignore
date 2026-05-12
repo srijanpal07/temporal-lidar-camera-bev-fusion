@@ -8,6 +8,9 @@ outputs/results/
 __pycache__/
 *.pyc
 .env
+.venv/
 outputs/checkpoints/
+outputs/distance/
+outputs/projection_checks/
 detr3d/
 mmdetection3d/

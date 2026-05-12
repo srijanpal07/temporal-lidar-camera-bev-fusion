@@ -5,7 +5,7 @@ estimation.
 
 Output directory structure:
     datasets/bev_data/
-    ├── full_bevs/        scene-0061_frame000.npy  → (22, 500, 500) float32
+    ├── full_bevs/        scene-0061_frame000.npy  → (22, 500, 500) float16
     ├── crops/            scene-0061_frame000.npy  → (22, 64, 64)   float32  [fine, 10 m]
     ├── crops_context/    scene-0061_frame000.npy  → (22, 64, 64)   float32  [context, 20 m]
     ├── labels/           scene-0061_frame000.npy  → (2,)            float32  [vx, vy]
@@ -588,8 +588,8 @@ def _run_instance(nusc, instance_suffix: str, scene_name_override, output_dir: s
         fname = f"{scene_name}_frame{frame_idx:03d}"
 
         if is_valid:
-            np.save(os.path.join(full_bev_dir,     f"{fname}.npy"), bev_near)
-            np.save(os.path.join(full_bev_far_dir, f"{fname}.npy"), bev_far)
+            np.save(os.path.join(full_bev_dir,     f"{fname}.npy"), bev_near.astype(np.float16))
+            np.save(os.path.join(full_bev_far_dir, f"{fname}.npy"), bev_far.astype(np.float16))
             np.save(os.path.join(crop_dir,         f"{fname}.npy"), crop_fine)
             np.save(os.path.join(crop_ctx_dir,     f"{fname}.npy"), crop_context)
             np.save(os.path.join(label_dir,        f"{fname}.npy"), label)
@@ -676,6 +676,8 @@ def main():
                         help="Dataset version to use (default: full).")
     parser.add_argument('--batch',   action='store_true',
                         help="Process all instances from datasets/filtered_{version}.csv.")
+    parser.add_argument('--resume',  action='store_true',
+                        help="Skip instances already in output/metadata.json; resume an interrupted --batch run.")
     parser.add_argument('--dataroot', default=None,
                         help="Override path to nuScenes root (e.g. /mnt/ssd/raw_full).")
     args = parser.parse_args()
@@ -705,13 +707,26 @@ def main():
             rows = list(csv.DictReader(f))
         print(f"Batch mode: {len(rows)} instances from {csv_path}")
 
-        if os.path.exists(args.output):
+        done_instances = set()
+        if args.resume:
+            meta_path = os.path.join(args.output, 'metadata.json')
+            if os.path.exists(meta_path):
+                with open(meta_path) as f:
+                    done_instances = {e['instance_token'] for e in json.load(f)}
+                print(f"Resume: {len(done_instances)} instances already done, skipping them.\n")
+            else:
+                print("Resume: no metadata.json found, starting fresh.\n")
+        elif os.path.exists(args.output):
             print(f"Removing existing output directory: {args.output}")
             shutil.rmtree(args.output)
             print("Removed.\n")
 
-        processed = skipped = 0
+        processed = skipped = resumed = 0
         for i, row in enumerate(rows):
+            if row['instance_token'] in done_instances:
+                resumed += 1
+                print(f"[{i+1}/{len(rows)}] Already done — skipping instance=...{row['instance_token'][-6:]}")
+                continue
             print(f"\n{'='*60}")
             print(f"[{i+1}/{len(rows)}] scene={row['scene']}  "
                   f"instance=...{row['instance_token'][-6:]}  "
@@ -722,7 +737,7 @@ def main():
                 skipped += 1
             else:
                 processed += 1
-        print(f"\nBatch complete: {processed} processed, {skipped} skipped (blob not downloaded).")
+        print(f"\nBatch complete: {processed} processed, {skipped} skipped (blob not downloaded), {resumed} already done.")
     else:
         _run_instance(nusc, args.instance, args.scene, args.output)
 

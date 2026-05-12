@@ -60,7 +60,7 @@ nusc = NuScenes(version=cfg["version"], dataroot=dataroot, verbose=False)
 ALL_CAMERAS = ['CAM_FRONT', 'CAM_FRONT_LEFT', 'CAM_FRONT_RIGHT',
                'CAM_BACK',  'CAM_BACK_LEFT',  'CAM_BACK_RIGHT']
 MIN_SPEED     = 0.5   # m/s — every frame must be at or above this (not just mean)
-MAX_SPEED     = 10.0  # m/s — every frame must be at or below this
+MAX_SPEED     = 30.0  # m/s — every frame must be at or below this
 MIN_FRAMES    = 39    # instance must appear in at least this many frames
 MAX_DIST      = 50.0  # metres — instance must be within this range in every frame
 

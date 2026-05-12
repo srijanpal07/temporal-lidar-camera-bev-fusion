@@ -1,7 +1,8 @@
 import json
 import numpy as np
 import torch
-from PIL import Image
+import torch.nn.functional as F
+from scipy.ndimage import rotate as scipy_rotate
 from torch.utils.data import Dataset
 from src.box_noise import add_camera_detector_noise
 from src.kalman    import kalman_velocity
@@ -24,24 +25,16 @@ def _extract_crop(bev: np.ndarray, row: int, col: int) -> np.ndarray:
         row += pad_top
         col += pad_left
     patch = bev[:, row - hp: row + hp, col - hp: col + hp]
-    channels = []
-    for c in range(patch.shape[0]):
-        img = Image.fromarray(patch[c]).resize((_CROP_SIZE, _CROP_SIZE), Image.BILINEAR)
-        channels.append(np.array(img, dtype=np.float32))
-    return np.stack(channels, axis=0)
+    t = torch.from_numpy(patch).unsqueeze(0)  # (1, C, 80, 80)
+    t = F.interpolate(t, size=(_CROP_SIZE, _CROP_SIZE), mode='bilinear', align_corners=False)
+    return t.squeeze(0).numpy()
 
 
 def _rotate_crop(crop: np.ndarray, yaw_rad: float) -> np.ndarray:
     """Rotate (C, H, W) crop so the vehicle faces canonical upward direction."""
     angle_deg = -np.degrees(yaw_rad)
-    result = []
-    for c in range(crop.shape[0]):
-        img = Image.fromarray(crop[c])
-        result.append(np.array(
-            img.rotate(angle_deg, resample=Image.BILINEAR, expand=False),
-            dtype=np.float32,
-        ))
-    return np.stack(result, axis=0)
+    return scipy_rotate(crop, angle_deg, axes=(1, 2), reshape=False,
+                        order=1, mode='constant', cval=0.0).astype(np.float32)
 
 class BEVVelocityDataset(Dataset):
     """PyTorch dataset that serves sliding windows of T consecutive BEV frames for one vehicle instance.
@@ -131,9 +124,9 @@ class BEVVelocityDataset(Dataset):
         bev_list = []
         crops    = []
         for frame in window:
-            bev_near = np.load(f"{self.data_dir}/full_bevs/{frame['fname']}.npy")
+            bev_near = np.load(f"{self.data_dir}/full_bevs/{frame['fname']}.npy").astype(np.float32, copy=False)
             if self.use_subframes:
-                bev_far = np.load(f"{self.data_dir}/full_bevs_far/{frame['fname']}.npy")
+                bev_far = np.load(f"{self.data_dir}/full_bevs_far/{frame['fname']}.npy").astype(np.float32, copy=False)
                 bev_list.extend([bev_far, bev_near])  # far first (older), near second
             else:
                 bev_list.append(bev_near)
