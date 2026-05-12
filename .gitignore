@@ -1,6 +1,10 @@
 datasets/raw/
 datasets/filtered/
 datasets/bev_data/
+datasets/bev_data_baseline/
+datasets/raw_full/
+datasets/raw_full_merged/
+detr3d/
 __pycache__/
 *.pyc
 .env
