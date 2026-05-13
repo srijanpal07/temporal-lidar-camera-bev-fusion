@@ -9,12 +9,13 @@ Investigates object-level vehicle velocity estimation using temporal Bird's-Eye 
 ```
 csci5527_final_project/
 ├── datasets/          # Raw nuScenes data + generated BEV training data  → datasets/README.md
-├── src/               # Model and dataset modules                         → src/README.md
+├── src/               # Model, dataset, Kalman filter, box noise modules  → src/README.md
 ├── scripts/           # Data pipeline + training + inference scripts      → scripts/README.md
 ├── configs/           # Training hyperparameters (train.yaml)
-├── outputs/           # Checkpoints, predictions, plots
+├── outputs/           # Checkpoints, predictions, plots, training logs
+├── docs/              # Design notes, improvements log, and technical report
 ├── requirements.txt
-└── setup.sh
+└── setup.sh           # One-shot setup: installs deps + auto-downloads nuScenes Mini
 ```
 
 ---
@@ -34,6 +35,16 @@ cd csci5527_final_project
 conda create -n csci5527 python=3.10 -y
 conda activate csci5527
 pip install -r requirements.txt
+```
+
+### 2b. One-shot setup (mini dataset only)
+
+`setup.sh` installs Python dependencies and automatically downloads + extracts the nuScenes Mini
+dataset (~3.9 GB) using your nuscenes.org credentials. If the automated download fails it prints
+manual download instructions.
+
+```bash
+bash setup.sh
 ```
 
 ---
@@ -106,31 +117,42 @@ See [scripts/README.md](scripts/README.md) for full usage details.
 | `visualize.py` | Rerun 3D visualizer with LiDAR, cameras, boxes, and velocity arrows |
 | `save_bev.py` | Generate BEV arrays, crops, labels, and metadata (single instance or batch from CSV) |
 | `check_bev.py` | Sanity-check the output of `save_bev.py` |
-| `train.py` | Train `TemporalVelocityPredictor`; saves best checkpoint |
-| `infer.py` | Load checkpoint, run on val set, save per-sample predictions to JSON |
+| `convert_bevs_float16.py` | Convert `full_bevs/` float32 → float16 in-place to halve disk space and training I/O time |
+| `train.py` | Train `TemporalVelocityPredictor`; saves best/latest/last checkpoints; supports `--resume`, `--amp`, `--compile` |
+| `infer.py` | Load checkpoint, run on val set, save per-sample predictions to JSON; prints latency and error-by-distance summary |
 
 ---
 
 ## Configuration
 
-All training hyperparameters live in [configs/train.yaml](configs/train.yaml):
+All training hyperparameters live in [configs/train.yaml](configs/train.yaml). Key sections:
 
 ```yaml
+data:
+  use_subframes: false        # interleave far+near BEVs per keyframe
+  add_kinematics: true        # append [dt, vx̂, vŷ] to box features
+  box_noise: true             # inject camera-only detector noise during training
+  use_kalman_velocity: false  # finite-diff velocity for vx̂/vŷ (false = current best)
+  residual_velocity: true     # predict (GT_vel − noisy_vhat) instead of full velocity
+
 training:
-  T: 3                # temporal window (consecutive frames per sample)
+  T: 4                # temporal window (consecutive keyframes per sample)
   batch_size: 10
-  epochs: 50
-  lr: 1.0e-4
-  val_last_n: 5       # last N frames per scene held out for validation
-  scheduler: cosine   # 'cosine' or 'plateau'
-  grad_clip: 1.0
+  accum_steps: 4      # gradient accumulation — effective batch = 40
+  epochs: 30
+  lr: 2.0e-4
+  split_mode: scene   # 'scene' (official nuScenes splits) or 'temporal'
+  scheduler: cosine
+  huber_delta: 0.5    # Huber loss transition point
 
 model:
   bev_encoder: lightweight    # 'lightweight' | 'resnet18'
-  crop_encoder: efficientnet  # 'lightweight' | 'efficientnet'
-  bev_channels: 22
-  crop_channels: 22
-  hidden_size: 256
+  crop_encoder: lightweight   # 'lightweight' | 'efficientnet'
+  temporal_model: transformer # 'gru' | 'transformer'
+  transformer_nhead: 4
+  transformer_num_layers: 2
+  hidden_size: 318
+  dropout: 0.35
 ```
 
 Pass a different config with `python scripts/train.py --config configs/my_experiment.yaml`.
@@ -143,10 +165,49 @@ Pass a different config with `python scripts/train.py --config configs/my_experi
 
 ```
 Full BEV   (B, T×22, 500, 500) ─→ BEVEncoder  (B×T batch) ─→ (B, T, 256) ─┐
-Crop       (B, T×22,  64,  64) ─→ CropEncoder (B×T batch) ─→ (B, T, 128) ──┼─→ (B, T, 416) ─→ GRU ─→ (B, 256) ─→ [vx, vy]
-Box params (B, T, 7)           ─→ Linear(7→32)             ─→ (B, T,  32) ──┘
+Crop       (B, T×22,  64,  64) ─→ CropEncoder (B×T batch) ─→ (B, T, 128) ──┼─→ (B, T, 448) ─→ [GRU | Transformer] ─→ (B, hidden) ─→ [vx, vy]
+Box params (B, T, box_dim)     ─→ Linear(box_dim→64)       ─→ (B, T,  64) ──┘
 ```
 
-The 22-channel BEV encodes: log density, mean/max/min height, mean intensity, height spread, and 16 height-bin occupancy slices. Labels are normalized to zero-mean unit-variance during training; `label_mean`/`label_std` are saved in the checkpoint for denormalization at inference.
+`box_dim` is 7 by default (`[x,y,z,l,w,h,yaw]`) and 10 when `add_kinematics=True` (appends `[dt, vx̂, vŷ]` — Kalman-filtered velocity estimate from noisy positions). When `residual_velocity=True`, the model predicts `GT_vel − noisy_vhat` and inference adds back the kinematic estimate.
+
+The Transformer variant uses learnable positional encodings and mean-pools all token outputs before the prediction head. The GRU variant uses the final hidden state.
+
+The 22-channel BEV encodes: log density, mean/max/min height, mean intensity, height spread, and 16 height-bin occupancy slices. Labels are normalized during training; normalization stats are saved in the checkpoint. When `residual_velocity=True`, separate `residual_mean`/`residual_std` stats are saved.
 
 See [src/README.md](src/README.md) for full module documentation.
+
+---
+
+## Results
+
+All numbers are evaluated on the official nuScenes **val** split (scene-level, no overlap with training scenes).
+The primary metric is **mean vector error** = `‖pred_vel − gt_vel‖` in m/s.
+
+### Best model — `residual_model_after_bug_fix`
+
+Config: T=4, 2-layer 4-head Transformer, lightweight BEV + crop encoders, 22 BEV channels, `add_kinematics=True`, `box_noise=True` (noise_scale=0.5), `residual_velocity=True`, `use_kalman_velocity=False` (finite-diff kinematic estimate), 30 epochs, Huber loss (δ=0.5), effective batch 40.
+
+| Metric | Value |
+|---|---|
+| **Mean vector error** | **1.145 m/s** |
+| Median vector error | 0.782 m/s |
+| P90 vector error | 2.295 m/s |
+| P95 vector error | 3.236 m/s |
+| Mean latency | 5.82 ms/sample |
+| Mean FD baseline error | 2.123 m/s |
+| **Model vs FD** | **46.1% better** |
+
+**Error by distance:**
+
+| Range | n | Mean | Median | P90 |
+|---|---|---|---|---|
+| 0–20 m | 694 | 1.109 m/s | 0.655 m/s | 2.167 m/s |
+| 20–40 m | 766 | 1.116 m/s | 0.854 m/s | 2.205 m/s |
+| 40–60 m | 102 | 1.610 m/s | 1.376 m/s | 3.054 m/s |
+
+The model substantially outperforms the naive finite-diff kinematic baseline (2.123 m/s) by learning to refine the residual error rather than predict full velocity from scratch.
+
+### Work in progress — `residual_model_plus_kf`
+
+The next experiment replaces the finite-diff kinematic estimate with the **Kalman filter + RTS smoother** (`use_kalman_velocity=True`). The Kalman filter gives a better `vhat` by using all T noisy positions jointly with matched anisotropic measurement noise, which should tighten the residual distribution the model needs to predict. Results pending — run in progress.

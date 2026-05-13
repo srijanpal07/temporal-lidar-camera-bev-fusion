@@ -60,7 +60,10 @@ model = TemporalVelocityPredictor(T=T_MODEL, box_dim=BOX_DIM,
                                   nhead=NHEAD,
                                   num_layers=NUM_LAYERS,
                                   dim_feedforward=DIM_FEEDFORWARD).to(device)
-model.load_state_dict(ckpt['model_state'])
+_state = ckpt['model_state']
+if any(k.startswith('_orig_mod.') for k in _state):
+    _state = {k.removeprefix('_orig_mod.'): v for k, v in _state.items()}
+model.load_state_dict(_state)
 model.eval()
 
 label_mean     = ckpt['label_mean'].to(device)
@@ -174,6 +177,25 @@ if fd_errors and USE_KALMAN:
     direction = "better" if delta >= 0 else "worse"
     summary_lines.append(f"\nMean FD error:      {mean_fd_err:.4f} m/s")
     summary_lines.append(f"Model vs FD:        {delta:+.4f} m/s  ({abs(pct):.1f}% {direction} than FD alone)")
+
+errs  = np.array([r['vector_error'] for r in results])
+dists = np.array([r['dist_m']       for r in results])
+summary_lines.append(f"\nMedian vector error: {np.median(errs):.4f} m/s")
+summary_lines.append(f"P90 vector error:    {np.percentile(errs, 90):.4f} m/s")
+summary_lines.append(f"P95 vector error:    {np.percentile(errs, 95):.4f} m/s")
+summary_lines.append(f"Max vector error:    {np.max(errs):.4f} m/s")
+
+summary_lines.append("\nError by distance:")
+for lo, hi in [(0, 20), (20, 40), (40, 60), (60, 100)]:
+    mask = (dists >= lo) & (dists < hi)
+    if mask.sum() == 0:
+        continue
+    summary_lines.append(
+        f"  {lo:3d}-{hi:3d}m  n={mask.sum():4d}"
+        f"  mean={errs[mask].mean():.3f}"
+        f"  median={np.median(errs[mask]):.3f}"
+        f"  p90={np.percentile(errs[mask], 90):.3f} m/s"
+    )
 
 summary = '\n'.join(summary_lines)
 print(f"\n{summary}")

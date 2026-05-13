@@ -4,14 +4,15 @@ All scripts are run from the **project root**, not from inside `scripts/`.
 
 ```
 scripts/
-├── prepare_dataset.py  # Merge extracted blob directories into devkit-compatible layout
-├── check_dataset.py    # Verify raw nuScenes dataset
-├── filter_dataset.py   # Find qualifying vehicle instances; write filtered CSV
-├── visualize.py        # Rerun 3D visualizer
-├── save_bev.py         # Generate BEV training data (single instance or batch)
-├── check_bev.py        # Verify save_bev.py output
-├── train.py            # Train the velocity prediction model
-└── infer.py            # Run inference and save predictions
+├── prepare_dataset.py         # Merge extracted blob directories into devkit-compatible layout
+├── check_dataset.py           # Verify raw nuScenes dataset
+├── filter_dataset.py          # Find qualifying vehicle instances; write filtered CSV
+├── visualize.py               # Rerun 3D visualizer
+├── save_bev.py                # Generate BEV training data (single instance or batch)
+├── check_bev.py               # Verify save_bev.py output
+├── convert_bevs_float16.py    # Convert full_bevs/ .npy files float32 → float16 to halve disk I/O
+├── train.py                   # Train the velocity prediction model
+└── infer.py                   # Run inference and save predictions
 ```
 
 ---
@@ -177,63 +178,147 @@ python scripts/check_bev.py --data datasets/bev_data
 
 ---
 
-## `train.py` — Train the velocity prediction model
+## `convert_bevs_float16.py` — Float32 → Float16 BEV conversion
 
-Trains `TemporalVelocityPredictor` end-to-end with MSE loss on normalized `[vx, vy]` labels. Saves the best checkpoint to `outputs/checkpoints/best_model.pt`. Shows a per-batch tqdm progress bar.
+Converts all `full_bevs/` (and optionally `full_bevs_far/`) `.npy` files from float32 to float16
+**in-place**, halving disk space and reducing I/O time during training. Uses a parallel worker
+pool for throughput. Safe to re-run — files already in float16 are skipped.
 
 ```bash
-python scripts/train.py                                 # default config
-python scripts/train.py --config configs/train.yaml
+python scripts/convert_bevs_float16.py --data-dir /mnt/datasets/bev_data
+python scripts/convert_bevs_float16.py --data-dir /mnt/datasets/bev_data --also-far   # also convert full_bevs_far/
+python scripts/convert_bevs_float16.py --data-dir /mnt/datasets/bev_data --dry-run    # preview without writing
 ```
+
+| Argument | Default | Description |
+|---|---|---|
+| `--data-dir` | `/mnt/datasets/bev_data` | Root `bev_data/` directory |
+| `--also-far` | off | Also convert `full_bevs_far/` (only populated when `use_subframes=true`) |
+| `--workers` | `8` | Parallel worker processes |
+| `--dry-run` | off | Print projected savings without writing any files |
+
+**Expected output:**
+```
+Converting /mnt/datasets/bev_data/full_bevs/ ...
+  42830 files  (37.8 GB)  → projected 18.9 GB after
+  [  500/42830]  converted=500  already=0  skipped=0
+  ...
+  Done. 18.9 GB on disk (was 37.8 GB, saved 18.9 GB)
+```
+
+> **Note:** `crops/` and `labels/` are small and not converted — only the large full-scene BEV arrays
+> benefit meaningfully from float16 compression. float16 precision (≈3 decimal digits) is sufficient
+> for the BEV features, which are already in a compressed log-density space.
+
+---
+
+## `train.py` — Train the velocity prediction model
+
+Trains `TemporalVelocityPredictor` end-to-end with **Huber loss** on normalized `[vx, vy]` labels. Saves `best_model.pt`, a `latest_ckpt.pt` after every epoch (for resuming), and `last_model.pt` at the end. Writes a per-run CSV log to `outputs/results/train_log_<timestamp>.csv`.
+
+```bash
+python scripts/train.py                                          # default config
+python scripts/train.py --config configs/train.yaml
+python scripts/train.py --resume                                 # resume from latest_ckpt.pt
+python scripts/train.py --resume-from outputs/checkpoints/best_model.pt
+python scripts/train.py --amp                                    # bfloat16 mixed precision
+python scripts/train.py --compile                                # torch.compile speedup
+```
+
+**CLI flags:**
+
+| Flag | Description |
+|---|---|
+| `--config` | Path to YAML config (default: `configs/train.yaml`) |
+| `--resume` | Resume training from `outputs/checkpoints/latest_ckpt.pt` |
+| `--resume-from PATH` | Resume from a specific checkpoint path |
+| `--amp` | Enable bfloat16 automatic mixed precision (~40% faster on Ada/Ampere GPUs) |
+| `--compile` | Apply `torch.compile` to the model (~20% additional speedup after warmup) |
 
 **Config keys (`configs/train.yaml`):**
 
 | Key | Default | Description |
 |---|---|---|
-| `training.T` | `3` | Temporal window — consecutive frames per sample |
+| `data.data_dir` | — | Root of `bev_data/` |
+| `data.meta_path` | — | Path to `metadata.json` |
+| `data.nuscenes_version` | `full` | `mini` or `full` — selects official nuScenes scene split |
+| `data.use_subframes` | `false` | Interleave far+near BEVs per keyframe (doubles T for model) |
+| `data.delta_bev` | `false` | Append frame-to-frame BEV diffs as extra channels |
+| `data.add_kinematics` | `true` | Append `[dt, vx̂, vŷ]` to box features |
+| `data.box_noise` | `true` | Inject camera-only detector noise into box params during training |
+| `data.use_kalman_velocity` | `true` | Use Kalman-filtered velocity for `vx̂/vŷ` (vs naive finite-diff) |
+| `data.residual_velocity` | `true` | Predict `GT_vel − noisy_vhat`; requires `add_kinematics: true` |
+| `data.box_noise_params.noise_scale` | `0.5` | σ multiplier: 0=off, 1=calibrated camera noise |
+| `data.box_noise_params.depth_outlier_prob` | `0.015` | Per-frame probability of a gross depth error |
+| `data.box_noise_params.yaw_pi_flip_prob` | `0.001` | Per-frame probability of a 180° heading flip |
+| `training.seed` | — | Random seed for reproducibility |
+| `training.T` | `4` | Temporal window — consecutive keyframes per sample |
 | `training.batch_size` | `10` | Training batch size |
-| `training.epochs` | `50` | Total epochs |
-| `training.lr` | `1e-4` | Adam learning rate |
-| `training.weight_decay` | `0.0` | Adam weight decay |
-| `training.val_last_n` | `5` | Last N frames per scene held out for validation |
+| `training.accum_steps` | `4` | Gradient accumulation (effective batch = `batch_size × accum_steps`) |
+| `training.epochs` | `30` | Total epochs |
+| `training.lr` | `2e-4` | Adam learning rate |
+| `training.weight_decay_encoder` | `1e-3` | Weight decay for BEV/crop encoder weight matrices |
+| `training.weight_decay_temporal` | `1e-2` | Weight decay for Transformer/GRU weight matrices |
+| `training.weight_decay_other` | `0.0` | Weight decay for box projection and head |
+| `training.split_mode` | `scene` | `scene` (official nuScenes splits) or `temporal` (last N frames per scene) |
+| `training.val_last_n` | `5` | Last N frames held out for validation (temporal mode only) |
 | `training.scheduler` | `cosine` | LR scheduler: `cosine` or `plateau` |
 | `training.grad_clip` | `1.0` | Max gradient norm (0 to disable) |
-| `model.bev_encoder` | `lightweight` | BEV encoder: `lightweight` or `resnet18` |
-| `model.crop_encoder` | `efficientnet` | Crop encoder: `lightweight` or `efficientnet` |
+| `training.huber_delta` | `0.5` | Huber loss transition point |
+| `model.bev_encoder` | `lightweight` | `lightweight` (DS-block CNN) or `resnet18` |
+| `model.crop_encoder` | `lightweight` | `lightweight` (3-layer CNN) or `efficientnet` |
+| `model.temporal_model` | `transformer` | `gru` or `transformer` |
+| `model.transformer_nhead` | `4` | Attention heads (must divide 448 evenly) |
+| `model.transformer_num_layers` | `2` | Transformer encoder layer stacks |
+| `model.transformer_dim_feedforward` | `512` | FFN inner width per encoder layer |
+| `model.hidden_size` | `318` | Hidden size for GRU state or Transformer projection |
+| `model.dropout` | `0.35` | Dropout rate in encoder and transformer stages |
 | `model.bev_channels` | `22` | Must match `BEV_N_CHANNELS` in `save_bev.py` |
 | `model.crop_channels` | `22` | Same as `bev_channels` (crops extracted from BEV) |
-| `model.hidden_size` | `256` | GRU hidden state size |
-| `model.dropout` | `0.1` | Dropout rate in encoder stages |
 | `output.ckpt_dir` | `outputs/checkpoints` | Checkpoint save directory |
 | `output.plots_dir` | `outputs/plots` | Training curve save directory |
+| `output.results_dir` | `outputs/results` | Per-run CSV log directory |
 
 **Expected output:**
 ```
-Epoch 001/050 [train]: 100%|████████| 42/42 [loss=0.8342]
-Epoch 001/050 [val]:   100%|████████| 12/12
-Epoch 001 | train=0.8231 | val=0.9104 | lr=1.00e-04
-  → Saved best model (val_loss=0.9104)
+Epoch 001/030 [train]: 100%|████████| 42/42 [loss=0.6421]
+Epoch 001/030 [val]:   100%|████████| 12/12
+Epoch 001 | train=0.6213 | val=0.7104 | lr=2.00e-04
+  → Saved best model (val_loss=0.7104)
 ```
 
 ---
 
 ## `infer.py` — Run inference on the validation set
 
-Loads `outputs/checkpoints/best_model.pt`, runs it on the val set, and saves per-sample predictions to `outputs/results/predictions.json`.
+Loads `outputs/checkpoints/best_model.pt`, runs it on the val set, and saves per-sample predictions to `outputs/results/predictions.json`. Prints per-sample latency, and when `add_kinematics=True` shows Kalman and finite-diff baseline velocity per timestep. Prints a summary with percentile errors, mean latency, and distance-bucketed breakdown.
 
 ```bash
 python scripts/infer.py
+python scripts/infer.py --config configs/train.yaml
 ```
+
+All architecture and split settings are read from the checkpoint — no need to match the config manually.
 
 **Output fields in `predictions.json`:**
 
 | Field | Description |
 |---|---|
+| `sample_idx` | Sample index |
+| `dist_m` | Distance of target vehicle from ego at last keyframe (m) |
 | `pred_vx`, `pred_vy` | Predicted velocity (m/s) |
 | `gt_vx`, `gt_vy` | Ground-truth velocity (m/s) |
-| `speed_pred`, `speed_gt` | Scalar speeds |
-| `speed_error` | `|speed_pred − speed_gt|` |
+| `speed_pred`, `speed_gt` | Scalar speeds (m/s) |
+| `speed_error` | `\|speed_pred − speed_gt\|` |
 | `vector_error` | `‖pred − gt‖` — primary metric |
+| `kf_error` | `‖kf_estimate − gt‖` — Kalman/FD baseline error (null if no kinematics) |
+| `fd_error` | `‖fd_estimate − gt‖` — naive finite-diff baseline error (null if no kinematics or not using Kalman) |
+| `latency_ms` | Model forward-pass time in milliseconds |
+
+**Summary printed to stdout and saved to `outputs/results/infer_summary_<timestamp>.txt`:**
+- Mean / median / P90 / P95 / max vector error
+- Model vs Kalman and model vs FD delta (% improvement)
+- Error breakdown by distance bucket: 0–20 m, 20–40 m, 40–60 m, 60–100 m
 
 ---
 

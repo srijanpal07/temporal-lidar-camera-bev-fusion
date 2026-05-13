@@ -651,14 +651,15 @@
       <tbody>
         <tr>
           <td>17</td>
-          <td><strong>Replace GRU with a small Transformer encoder</strong> — 2 layers, 4 heads, on the (T, 416) sequence <span class="tag tag-medium">Medium effort</span></td>
+          <td><strong>Replace GRU with a small Transformer encoder</strong> — 2 layers, 4 heads, on the (T, 448) sequence <span class="tag tag-medium">Medium effort</span></td>
           <td>GRU is sequential and compresses earlier frames into a fixed hidden state, losing fine-grained early temporal information. Transformer self-attention lets every timestep directly attend to every other. For T ≤ 7 this is equally fast at inference and more expressive.</td>
           <td><span class="status status-done">&#10003; Done</span></td>
           <td class="notes-cell">
-            <code>nn.TransformerEncoderLayer(d_model=416, nhead=4, dim_feedforward=512, batch_first=True)</code>
+            <code>nn.TransformerEncoderLayer(d_model=448, nhead=4, dim_feedforward=512, batch_first=True)</code>
             wrapped in <code>nn.TransformerEncoder(num_layers=2)</code> added to <code>src/model.py</code>.
-            Last-token output projected to <code>hidden_size</code> via <code>temporal_proj</code>
-            so the prediction head is identical for both paths.<br>
+            Combined dim is <strong>448</strong> = BEV(256) + crop(128) + box(64); box projection changed from <code>Linear(box_dim→32)</code> to <code>Linear(box_dim→64)</code>.<br>
+            <strong>Mean-pooled</strong> output across all T tokens projected to <code>hidden_size</code> via <code>temporal_proj</code>
+            so the prediction head is identical for both GRU and Transformer paths.<br>
             Selectable via <code>model.temporal_model: gru | transformer</code> in <code>configs/train.yaml</code>.
             GRU: 1.84 M params. Transformer: 3.70 M params.
           </td>
@@ -730,7 +731,7 @@
           <td><span class="status status-done">&#10003; Done</span></td>
           <td class="notes-cell">
             Three new config keys under <code>training:</code>:<br>
-            <code>weight_decay_encoder: 1.0e-4</code> — BEV encoder + crop encoder conv weights (biases/BN params excluded).<br>
+            <code>weight_decay_encoder: 1.0e-3</code> — BEV encoder + crop encoder conv weights (biases/BN params excluded).<br>
             <code>weight_decay_temporal: 1.0e-2</code> — Transformer weight matrices (use 1e-3 if switching to GRU).<br>
             <code>weight_decay_other: 0.0</code> — box projection + prediction head.<br><br>
             In <code>scripts/train.py</code>: parameters are sorted into five optimizer groups —
@@ -740,6 +741,70 @@
             <code>_TEMPORAL_MODS = {gru, transformer, pos_enc, temporal_proj}</code>.
             <code>torch.optim.Adam</code> is constructed with all five groups, each with its own
             <code>weight_decay</code> value. All groups share the same base <code>lr</code>.
+          </td>
+        </tr>
+        <tr>
+          <td>35</td>
+          <td><strong>Replace MSE loss with Huber loss</strong> — smooth L1 below <code>huber_delta</code>, L1 above <span class="tag tag-low">Low effort</span></td>
+          <td>
+            MSE squares large errors, making the loss disproportionately dominated by the occasional
+            bad sample (a frame with yaw flip noise or gross depth error).
+            Huber loss is quadratic for small errors (like MSE, good gradient signal near the optimum)
+            and linear for large errors (like MAE, robust to outliers).
+            With <code>huber_delta=0.5</code>, the transition is at 0.5 m/s in normalized space —
+            roughly 0.22 m/s (vx) or 0.76 m/s (vy) in physical units.
+            Errors above this are penalised proportionally rather than quadratically,
+            preventing outlier frames from dominating gradient updates.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <code>nn.HuberLoss(delta=HUBER_DELTA)</code> replaces <code>nn.MSELoss()</code> in
+            <code>scripts/train.py</code>.<br>
+            Config key: <code>training.huber_delta: 0.5</code>.<br>
+            Loss values in training logs and checkpoint are now Huber (not MSE) — lower values do
+            not directly compare to earlier runs that used MSE.
+          </td>
+        </tr>
+        <tr>
+          <td>36</td>
+          <td><strong>Gradient accumulation</strong> — accumulate gradients over <code>accum_steps</code> mini-batches before each optimizer step <span class="tag tag-low">Low effort</span></td>
+          <td>
+            BEV frames are large (500×500) and GPU memory limits batch size.
+            With <code>batch_size=10</code> and <code>accum_steps=4</code> the effective batch is 40,
+            giving smoother gradient estimates and more stable training without requiring more VRAM.
+            The loss is divided by <code>accum_steps</code> before <code>.backward()</code> so
+            accumulated gradients are equivalent to a single larger-batch update.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            Config key: <code>training.accum_steps: 4</code> (default 1 = no accumulation).<br>
+            In <code>scripts/train.py</code>: <code>optim.zero_grad()</code> moved outside the batch loop;
+            <code>loss = loss_fn(...) / ACCUM_STEPS</code> before <code>loss.backward()</code>;
+            <code>optim.step() + optim.zero_grad()</code> called every <code>accum_steps</code> batches
+            (and once at the end of the epoch for any remainder).<br>
+            Gradient clipping applied only at the step boundary, not per micro-batch.
+          </td>
+        </tr>
+        <tr>
+          <td>37</td>
+          <td><strong>Training utilities: checkpoint resume, AMP, torch.compile</strong> <span class="tag tag-low">Low effort</span></td>
+          <td>
+            Long training runs on large datasets are routinely interrupted (preemption, OOM, power loss).
+            Without resume support all progress is lost. AMP and <code>torch.compile</code> are
+            free speed improvements on modern GPUs that require only a flag — no architecture change.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <strong>Resume:</strong> <code>latest_ckpt.pt</code> saved after every epoch (in addition to
+            <code>best_model.pt</code>). <code>--resume</code> flag loads it automatically;
+            <code>--resume-from PATH</code> loads any specific checkpoint.
+            Normalization stats, loss history, and epoch counter are all restored from checkpoint,
+            avoiding the expensive stat-recomputation pass over the full training set.<br><br>
+            <strong>AMP:</strong> <code>--amp</code> flag enables <code>torch.autocast(bfloat16)</code>
+            on the forward pass. ~40% faster on Ada/Ampere GPUs with negligible accuracy change.<br><br>
+            <strong>Compile:</strong> <code>--compile</code> flag applies <code>torch.compile(model)</code>.
+            ~20% additional throughput after kernel warmup. Checkpoint save/load handles the
+            <code>_orig_mod.</code> prefix that <code>torch.compile</code> adds to state-dict keys.
           </td>
         </tr>
       </tbody>
@@ -776,16 +841,22 @@
           <td class="notes-cell" rowspan="2">
             Implemented together as <code>add_kinematics: true</code> in <code>configs/train.yaml</code>.<br><br>
             <strong><code>src/dataset.py</code></strong> — for each frame <em>t</em> in a window,
-            appends <code>[dt, vx̂, vŷ]</code> to the 7 static box features → <code>box_dim = 10</code>.<br>
+            appends <code>[dt, kf_vx, kf_vy, fd_vx, fd_vy]</code> to the 7 static box features →
+            full tensor shape <code>(T, 12)</code>.<br>
             <code>dt = (timestamp[t] − timestamp[t−1]) / 1e6</code> seconds (clamped to ≥ 0.1 s).<br>
-            <code>vx̂, vŷ = (center_ref[t] − center_ref[t−1]) / dt</code> in the reference LiDAR frame
-            (same coordinate system as the ground-truth label).<br>
-            Frame 0 uses the forward difference (same dt/velocity as frame 1) to avoid a zero discontinuity.<br><br>
+            <code>kf_vx, kf_vy</code> — Kalman-filtered velocity when <code>use_kalman_velocity: true</code>
+            (see #32); naive finite-diff otherwise.<br>
+            <code>fd_vx, fd_vy</code> — always the naive finite-diff, stored for display in <code>infer.py</code>
+            but not passed to the model.<br>
+            The model only receives the first <strong><code>BOX_DIM = 10</code></strong> columns
+            (<code>box[:, :, :BOX_DIM]</code>); <code>fd_vx/fd_vy</code> columns 10–11 are diagnostic only.<br><br>
             <strong><code>scripts/train.py</code></strong> — <code>BOX_DIM = base_box_dim + 3</code> when
-            <code>add_kinematics=True</code>; normalization stats collected for all 10 features.
+            <code>add_kinematics=True</code>; normalization stats (<code>box_mean/box_std</code>) collected
+            for the 10 model-visible features, reproducing per-sample noise with the same seed+idx as the
+            dataset to match the actual training distribution.
             Saved in checkpoint as <code>add_kinematics</code> and <code>box_dim=10</code>.<br><br>
-            <strong><code>scripts/infer.py</code></strong> — loads <code>add_kinematics</code> from
-            checkpoint and passes it to the dataset constructor.
+            <strong><code>scripts/infer.py</code></strong> — loads <code>add_kinematics</code> and
+            <code>use_kalman</code> from checkpoint; prints per-timestep KF vs FD comparison for each sample.
           </td>
         </tr>
         <tr>
@@ -812,6 +883,106 @@
             present in the <code>(x,&nbsp;y)</code> box features. After normalization (#12)
             the model can derive this trivially. Adding it explicitly provides no new
             information and is not worth the added complexity.
+          </td>
+        </tr>
+        <tr>
+          <td>32</td>
+          <td><strong>Kalman filter + RTS backward smoother for kinematic velocity</strong> — replaces naive finite-diff for vx̂/vŷ estimation from noisy positions <span class="tag tag-high">High impact</span></td>
+          <td>
+            Naive finite-diff computes velocity from exactly two consecutive noisy positions.
+            Noise on each position propagates directly to the velocity estimate with no averaging.
+            A Kalman filter uses <em>all T observations jointly</em>, balancing measurement noise against
+            a constant-velocity motion model. The RTS backward pass then propagates future observations
+            back to earlier frames — without it, frames 0 and 1 carry identical or near-identical
+            velocity estimates (both seeded from the same forward FD), wasting most of the temporal information.<br><br>
+            The measurement noise covariance <em>R</em> is matched to the actual
+            depth/lateral error profile from <code>box_noise.py</code>
+            (anisotropic: radial log-normal depth, tangential Laplace), so the filter
+            correctly weights range measurements vs. lateral measurements based on how
+            reliable each direction actually is at the object's current distance.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <strong><code>src/kalman.py</code></strong> — new module implementing a
+            constant-velocity Kalman forward filter + Rauch-Tung-Striebel backward smoother.<br>
+            State: <code>[px, py, vx, vy]</code>. Observation: noisy <code>[px, py]</code>.<br>
+            Measurement noise <em>R</em> built per-step from current object range and azimuth,
+            matching <code>box_noise.py</code>'s radial (log-normal) and lateral (Laplace) variances
+            rotated to Cartesian <em>x/y</em> via the azimuth angle.<br>
+            Process noise <em>Q</em>: discrete white-noise acceleration model with
+            <code>sigma_a = 0.5 m/s²</code>.<br><br>
+            Enabled via <code>data.use_kalman_velocity: true</code> in config.
+            When <code>box_noise=false</code> (val/inference), a small <code>noise_scale=0.05</code>
+            is used so the filter still smooths near-GT positions without over-widening <em>R</em>.<br><br>
+            <strong><code>scripts/train.py</code></strong> — normalization stats for residual and box
+            features are computed using the same KF/FD branch as the dataset to ensure the stats
+            match the actual training distribution (fixing two prior bugs where stats always used KF
+            even when <code>use_kalman=false</code>, and stats were computed from clean positions
+            rather than noisy ones).
+          </td>
+        </tr>
+        <tr>
+          <td>33</td>
+          <td><strong>Realistic camera-only 3D detector noise injection</strong> — inject per-frame, non-Gaussian, distance-dependent noise into box params during training to simulate a camera-based detector <span class="tag tag-high">High impact</span></td>
+          <td>
+            LiDAR GT boxes have near-zero position error. If the model is trained on GT boxes but
+            deployed with camera detector outputs, the distribution mismatch causes significant
+            performance degradation (covariate shift). By injecting realistic noise during training
+            the model learns to handle the noisy position, heading, and size estimates it will
+            actually see at inference time.<br><br>
+            All noise distributions are calibrated to published camera 3D detection papers
+            (FCOS3D, DETR3D, BEVDet) on nuScenes, not Gaussian approximations:
+            depth is log-normal (relative error constant in %), lateral is Laplace (heavy tails),
+            yaw uses a 4-component mixture to capture confident flip errors, and dimensions
+            use a shared log-normal scale plus per-axis Laplace noise with regression-to-mean.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <strong><code>src/box_noise.py</code></strong> — new module with
+            <code>add_camera_detector_noise(box_params, rng, noise_scale, depth_outlier_prob, yaw_pi_flip_prob)</code>.<br><br>
+            Noise sources (all i.i.d. per frame, no shared bias across frames):<br>
+            • <strong>Depth (radial)</strong>: log-normal multiplicative + optional Laplace gross-error outlier.<br>
+            • <strong>Lateral</strong>: Laplace angular error scaled by distance.<br>
+            • <strong>Height z</strong>: Laplace + small positive bias (cameras overestimate height).<br>
+            • <strong>Dimensions</strong>: shared log-normal scale factor + per-axis Laplace + 10% regression-to-mean car size.<br>
+            • <strong>Yaw</strong>: 4-component mixture — Laplace(0, σ) normal run, Laplace(π, 0.08) confident 180° flip, Laplace(±π/2, 0.08) ±90° side flip, Uniform(−π,π) total confusion.<br><br>
+            Config keys under <code>data.box_noise_params</code>:
+            <code>noise_scale: 0.5</code> (0=off, 1=calibrated), <code>depth_outlier_prob: 0.015</code>,
+            <code>yaw_pi_flip_prob: 0.001</code>.<br>
+            Noise is re-sampled per <code>__getitem__</code> call with a per-sample RNG seeded from
+            <code>[rng_seed, idx]</code> — different perturbations each epoch, but reproducible
+            across runs with the same seed.
+          </td>
+        </tr>
+        <tr>
+          <td>34</td>
+          <td><strong>Residual velocity prediction</strong> — train the model to predict <code>GT_vel − noisy_vhat</code> instead of full velocity, using the kinematic estimate as a baseline <span class="tag tag-high">High impact</span></td>
+          <td>
+            Predicting raw velocity requires the model to discover the full motion signal from
+            BEV + box features. The kinematic estimate <code>vhat</code> (KF or FD) already captures most
+            of the velocity from noisy box positions — its error is typically &lt;1 m/s rather than the
+            2–10 m/s full range. By letting the model predict the residual, the output distribution is
+            much tighter and centered near zero. This reduces the scale of what the model must learn,
+            improving sample efficiency and making training more stable, especially when box noise is
+            large and the kinematic estimate is noisy but still informative.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            Config key: <code>data.residual_velocity: true</code> (requires <code>add_kinematics: true</code>).<br><br>
+            <strong><code>scripts/train.py</code></strong>:<br>
+            • Residual normalization stats (<code>residual_mean</code>, <code>residual_std</code>)
+              computed from <code>GT_vel − vhat_last_frame</code> over all training windows using
+              the same noise realizations as the dataset.<br>
+            • Training target: <code>(label − box[:, −1, 8:10] − residual_mean) / residual_std</code>
+              — subtracts the last-frame kinematic estimate, then normalizes the residual.<br>
+            • At val: same target formula; the model is evaluated on residual prediction loss.<br>
+            • Checkpoint saves: <code>residual_mean</code>, <code>residual_std</code>,
+              <code>residual_velocity: true</code>.<br><br>
+            <strong><code>scripts/infer.py</code></strong>:<br>
+            • Reads <code>residual_velocity</code> from checkpoint.<br>
+            • Denormalization: <code>residual = raw_pred * residual_std + residual_mean</code>,
+              then <code>pred = residual + box[:, −1, 8:10]</code> (adds back last-frame KF estimate).<br>
+            • Prints both model error and KF-alone / FD-alone baselines for comparison.
           </td>
         </tr>
       </tbody>
@@ -978,10 +1149,19 @@
         <li><strong>#13–14</strong> — ResNet18 BEV encoder + EfficientNet crop encoder → better spatial features</li>
         <li><strong>#15–16</strong> — Dropout + BatchNorm → regularization on small dataset</li>
         <li><strong>#19–20</strong> — LR scheduler + gradient clipping → training stability</li>
-        <li><strong>#21–22</strong> — Actual frame time gap + hand-computed speed from box motion → explicit informative signals (#23 will not implement)</li>
+        <li><strong>#21–22</strong> — Actual frame time gap + kinematic velocity estimate → explicit informative signals (#23 will not implement)</li>
+        <li><strong>#32</strong> — Kalman filter + RTS smoother → optimal velocity estimate from all T noisy positions; replaces naive FD for kinematic input</li>
+        <li><strong>#33</strong> — Box noise injection → bridges train/deploy distribution gap; model learns to handle camera-detector-quality box estimates</li>
+        <li><strong>#34</strong> — Residual velocity prediction → tighter output distribution; model refines the kinematic estimate rather than predicting full velocity from scratch</li>
+        <li><strong>#35</strong> — Huber loss → robust to outlier samples caused by noise injection</li>
+        <li><strong>#36</strong> — Gradient accumulation → larger effective batch without extra VRAM</li>
+        <li><strong>#37</strong> — Training utilities (resume, AMP, compile) → safe long-run training, faster iteration</li>
+        <li><strong>#31</strong> — Per-component weight decay → correct regularization per module type</li>
         <li><strong>#5</strong> — Per-channel BEV normalization → prerequisite for clean CNN training, more important with #26</li>
         <li><strong>#26</strong> — Height-sliced BEV → preserves vertical structure; combine with #1–3 for richest representation</li>
         <li><strong>#7</strong> — LiDAR sweep accumulation → densest possible BEV, most involved change</li>
+        <li><strong>#27</strong> — Sub-keyframe BEVs (currently disabled: <code>use_subframes: false</code>) → intra-keyframe motion signal if compute budget allows</li>
+        <li><strong>#28</strong> — Delta-BEV channels (currently disabled: <code>delta_bev: false</code>) → explicit motion prior; test whether it helps over implicit Transformer attention</li>
         <li><strong>#11</strong> — Multi-scale crop → optional, adds model complexity</li>
       </ol>
     </div>
@@ -1055,8 +1235,8 @@
       <div class="lw-card free">
         <h4>Zero Inference Cost — Keep All of These</h4>
         <p style="font-size:0.82rem; color:#555; margin-bottom:0.5rem;">
-          These all happen in <code>save_bev.py</code> at data-generation time (offline preprocessing).
-          They make the input representation richer with no inference overhead.
+          Offline preprocessing, training-time augmentation, or training-only changes.
+          No inference overhead.
         </p>
         <ul>
           <li><span class="ref">#6</span> Ego-motion compensation</li>
@@ -1068,13 +1248,17 @@
           <li><span class="ref">#4</span> Z-range filtering</li>
           <li><span class="ref">#8</span> Larger crop window (10 m → 16 m)</li>
           <li><span class="ref">#7</span> LiDAR sweep accumulation</li>
-          <li><span class="ref">#26</span> Height-sliced BEV (N height bins → richer vertical structure) — requires updating <code>bev_channels</code> in config and first conv layer</li>
+          <li><span class="ref">#26</span> Height-sliced BEV (N height bins → richer vertical structure)</li>
           <li><span class="ref">#5</span> Per-channel BEV normalization (stats stored in checkpoint)</li>
           <li><span class="ref">#24</span> Full dataset training — re-run pipeline, no inference change</li>
-          <li><span class="ref">#25</span> Scene-level split — dataset code change only, zero inference cost</li>
-          <li><span class="ref">#27</span> Sub-keyframe BEVs — offline BEV split, zero inference overhead per keyframe</li>
-          <li><span class="ref">#28</span> Delta-BEV channels — computed in dataset loader, no extra disk or model params</li>
+          <li><span class="ref">#25</span> Scene-level split — dataset code change only</li>
+          <li><span class="ref">#27</span> Sub-keyframe BEVs — currently <code>use_subframes: false</code>; offline BEV split, zero per-keyframe overhead</li>
+          <li><span class="ref">#28</span> Delta-BEV channels — currently <code>delta_bev: false</code>; computed in dataset loader, no extra disk</li>
           <li><span class="ref">#29</span> Shorter crop sweep window — offline crop rebuild only</li>
+          <li><span class="ref">#33</span> Box noise injection — train-time augmentation only; disabled at inference</li>
+          <li><span class="ref">#35</span> Huber loss — training only</li>
+          <li><span class="ref">#36</span> Gradient accumulation — training only</li>
+          <li><span class="ref">#37</span> Resume / AMP / compile — training utilities only</li>
         </ul>
       </div>
 
@@ -1089,8 +1273,9 @@
           <li><span class="ref">#19</span> LR scheduler — training only, no inference impact</li>
           <li><span class="ref">#20</span> Gradient clipping — training only, no inference impact</li>
           <li><span class="ref">#21</span> Actual frame time gap — one scalar per frame, trivial</li>
-          <li><span class="ref">#22</span> Hand-computed speed estimate (position change ÷ time gap) — two scalars per frame, trivial</li>
-          <li><span class="ref">#23</span> Distance-to-ego — one scalar per sample, trivial</li>
+          <li><span class="ref">#22</span> Kinematic velocity estimate (KF or FD) — two scalars per frame, trivial</li>
+          <li><span class="ref">#32</span> Kalman + RTS smoother — runs in dataset loader, O(T) per sample</li>
+          <li><span class="ref">#34</span> Residual velocity prediction — adds one vector addition at inference output</li>
           <li><span class="ref">#31</span> Per-component weight decay — optimizer config only, zero inference cost</li>
         </ul>
       </div>
@@ -1167,27 +1352,62 @@
         </tr>
         <tr>
           <td>7</td>
-          <td>Additional inputs: actual frame time gap + hand-computed speed estimate from box motion (#21–22; #23 will not implement)</td>
+          <td>Additional inputs: actual frame time gap + kinematic velocity estimate (#21–22; #23 will not implement)</td>
           <td>—</td>
           <td><strong style="color:#27ae60">Negligible</strong></td>
           <td><span class="status status-done">&#10003; Done</span><br><small style="color:#555">#23 will not implement</small></td>
         </tr>
         <tr>
           <td>8</td>
+          <td>Kalman filter + RTS smoother for kinematic velocity (#32)</td>
+          <td>Replaces naive finite-diff inside <code>add_kinematics</code> path; enabled via <code>use_kalman_velocity: true</code></td>
+          <td><strong style="color:#27ae60">Zero</strong> (precompute in dataset)</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+        </tr>
+        <tr>
+          <td>9</td>
+          <td>Box noise injection (#33)</td>
+          <td><code>src/box_noise.py</code> — simulates camera-only 3D detector; enabled via <code>box_noise: true</code></td>
+          <td><strong style="color:#27ae60">Zero</strong> (train-time augmentation only)</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+        </tr>
+        <tr>
+          <td>10</td>
+          <td>Residual velocity prediction (#34)</td>
+          <td>Model predicts <code>GT − vhat</code>; enabled via <code>residual_velocity: true</code></td>
+          <td><strong style="color:#27ae60">Zero</strong> (inference adds back vhat)</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+        </tr>
+        <tr>
+          <td>11</td>
+          <td>Huber loss + gradient accumulation (#35, #36)</td>
+          <td><code>huber_delta: 0.5</code>, <code>accum_steps: 4</code> — training only</td>
+          <td><strong style="color:#27ae60">Zero</strong></td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+        </tr>
+        <tr>
+          <td>12</td>
+          <td>Training utilities: resume, AMP, torch.compile (#37)</td>
+          <td>CLI flags <code>--resume</code>, <code>--amp</code>, <code>--compile</code></td>
+          <td><strong style="color:#27ae60">Zero</strong> (AMP/compile speed up training, not inference)</td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+        </tr>
+        <tr>
+          <td>13</td>
           <td>BEV resolution reduction: 500×500 → 250×250 (new)</td>
           <td>Speed/accuracy tradeoff knob — test empirically</td>
           <td><strong style="color:#27ae60">4× faster BEV encode</strong></td>
           <td><span class="status status-pending">Pending</span></td>
         </tr>
         <tr>
-          <td>9</td>
+          <td>14</td>
           <td>T ablation study (T = 3, 4, 5, 7) — measure latency at each</td>
           <td>Choose T based on latency budget</td>
           <td>Linear in T</td>
           <td><span class="status status-pending">Pending</span></td>
         </tr>
         <tr>
-          <td>10</td>
+          <td>15</td>
           <td>LiDAR sweep accumulation (#7)</td>
           <td>Offline only — no inference cost</td>
           <td><strong style="color:#27ae60">Zero</strong></td>

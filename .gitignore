@@ -5,6 +5,8 @@ datasets/bev_data_baseline/
 datasets/bev_data/
 outputs/checkpoints/
 outputs/results/
+outputs/runs/
+outputs/distance/
 __pycache__/
 *.pyc
 .env

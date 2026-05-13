@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSCI 5527 Final Project — Technical Report</title>
+<style>
+  :root {
+    --accent:       #2563eb;
+    --accent-light: #dbeafe;
+    --accent-dark:  #1d4ed8;
+    --bg:           #ffffff;
+    --bg-alt:       #f8fafc;
+    --bg-code:      #1e293b;
+    --text:         #1e293b;
+    --text-muted:   #64748b;
+    --border:       #e2e8f0;
+    --success:      #16a34a;
+    --success-bg:   #dcfce7;
+    --warn:         #d97706;
+    --warn-bg:      #fef3c7;
+    --danger:       #dc2626;
+    --info:         #0284c7;
+    --info-bg:      #e0f2fe;
+    --purple:       #7c3aed;
+    --purple-bg:    #ede9fe;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--text);
+    background: var(--bg);
+  }
+
+  /* ── Layout ── */
+  .layout { display: flex; min-height: 100vh; }
+
+  nav {
+    width: 255px;
+    min-width: 255px;
+    background: var(--bg-alt);
+    border-right: 1px solid var(--border);
+    padding: 20px 0 40px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  nav .nav-logo {
+    padding: 0 18px 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 10px;
+  }
+  nav .nav-logo span {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  nav .nav-logo p {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+    margin-top: 3px;
+    line-height: 1.4;
+  }
+  nav a {
+    display: block;
+    padding: 4px 18px;
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 13px;
+    border-left: 3px solid transparent;
+    transition: all .12s;
+  }
+  nav a:hover { color: var(--accent); background: var(--accent-light); border-left-color: var(--accent); }
+  nav a.sec  { font-weight: 600; color: var(--text); font-size: 12.5px; padding-top: 6px; }
+  nav a.sub  { padding-left: 30px; font-size: 12px; }
+  nav .nav-divider { height: 1px; background: var(--border); margin: 8px 18px; }
+
+  main {
+    flex: 1;
+    max-width: 880px;
+    padding: 44px 52px 80px;
+    overflow-x: hidden;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    background: linear-gradient(140deg, #0f2952 0%, #1e40af 55%, #2563eb 100%);
+    color: #fff;
+    border-radius: 14px;
+    padding: 36px 44px 40px;
+    margin-bottom: 52px;
+  }
+  .hero-tag {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    opacity: .65;
+    margin-bottom: 10px;
+  }
+  .hero h1 {
+    font-size: 1.7rem;
+    font-weight: 700;
+    line-height: 1.3;
+    margin-bottom: 8px;
+  }
+  .hero .subtitle { opacity: .75; font-size: .9rem; margin-bottom: 24px; }
+  .hero-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .hero-stat {
+    background: rgba(255,255,255,.12);
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 10px;
+    padding: 12px 14px;
+    text-align: center;
+  }
+  .hero-stat .val { font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
+  .hero-stat .val.green { color: #86efac; }
+  .hero-stat .lbl { font-size: 10.5px; opacity: .7; margin-top: 3px; letter-spacing: .02em; }
+  .hero-authors {
+    font-size: 12px;
+    opacity: .6;
+    border-top: 1px solid rgba(255,255,255,.15);
+    padding-top: 14px;
+    margin-top: 4px;
+  }
+
+  /* ── Section headers ── */
+  section { margin-bottom: 60px; scroll-margin-top: 20px; }
+  section h2 {
+    font-size: 1.3rem;
+    font-weight: 700;
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 8px;
+    margin-bottom: 22px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sec-num {
+    background: var(--accent);
+    color: #fff;
+    font-size: .72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 20px;
+    letter-spacing: .04em;
+    white-space: nowrap;
+  }
+  h3 { font-size: 1.03rem; font-weight: 600; margin: 24px 0 10px; }
+  h4 {
+    font-size: .82rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    margin: 18px 0 8px;
+  }
+  p { margin-bottom: 12px; }
+
+  /* ── Tables ── */
+  .table-wrap { overflow-x: auto; margin: 14px 0 22px; border-radius: 8px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th {
+    background: var(--bg-alt);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--text-muted);
+    padding: 9px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  td { padding: 8px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #fafbff; }
+  td code { background: #f1f5f9; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* ── Code ── */
+  pre {
+    background: var(--bg-code);
+    color: #e2e8f0;
+    border-radius: 8px;
+    padding: 16px 20px;
+    overflow-x: auto;
+    font-size: 12.5px;
+    line-height: 1.65;
+    margin: 10px 0 18px;
+  }
+  code {
+    font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+  }
+  p code, li code, td code {
+    background: #f1f5f9;
+    color: #0f172a;
+    font-size: .88em;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  }
+
+  /* ── Callouts ── */
+  .callout {
+    border-radius: 8px;
+    padding: 13px 17px;
+    margin: 14px 0 18px;
+    font-size: 14px;
+    border-left: 4px solid;
+  }
+  .callout p:last-child { margin-bottom: 0; }
+  .callout > strong:first-child {
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    margin-bottom: 5px;
+    opacity: .65;
+  }
+  .callout.info   { background: var(--info-bg);    border-color: var(--info);    }
+  .callout.warn   { background: var(--warn-bg);    border-color: var(--warn);    }
+  .callout.good   { background: var(--success-bg); border-color: var(--success); }
+  .callout.key    { background: var(--purple-bg);  border-color: var(--purple);  }
+
+  /* ── Metric cards ── */
+  .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 12px; margin: 18px 0; }
+  .metric-card {
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 15px 16px;
+    text-align: center;
+  }
+  .metric-card .val  { font-size: 1.55rem; font-weight: 700; color: var(--accent); line-height: 1.1; }
+  .metric-card .lbl  { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+  .metric-card.good  .val { color: var(--success); }
+  .metric-card.warn  .val { color: var(--warn); }
+  .metric-card.plain .val { color: var(--text); }
+
+  /* ── Method comparison cards ── */
+  .method-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(188px, 1fr)); gap: 14px; margin: 18px 0; }
+  .method-card {
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 18px 14px;
+    background: var(--bg-alt);
+    display: flex;
+    flex-direction: column;
+  }
+  .method-card .mc-tag {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+  }
+  .method-card h4 { font-size: .92rem; color: var(--text); margin: 0 0 10px; text-transform: none; letter-spacing: 0; font-weight: 700; }
+  .method-card .err { font-size: 1.6rem; font-weight: 700; margin-bottom: 6px; line-height: 1; }
+  .method-card .err.bad  { color: var(--danger); }
+  .method-card .err.mid  { color: var(--warn); }
+  .method-card .err.good { color: var(--success); }
+  .method-card .err.pending { color: var(--text-muted); font-size: 1.1rem; }
+  .method-card p { font-size: 12.5px; color: var(--text-muted); margin: 0; flex: 1; }
+  .method-card.highlight { border-color: var(--success); background: var(--success-bg); }
+  .method-card.highlight h4 { color: var(--success); }
+
+  /* ── Pipeline ── */
+  .pipeline {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin: 18px 0;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .pipe-step {
+    background: var(--accent-light);
+    border: 1.5px solid var(--accent);
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent-dark);
+    text-align: center;
+    flex: 1;
+    min-width: 110px;
+  }
+  .pipe-arrow { color: var(--text-muted); font-size: 18px; padding: 0 3px; flex-shrink: 0; }
+
+  /* ── Architecture box ── */
+  .arch-box {
+    background: var(--bg-code);
+    color: #94a3b8;
+    border-radius: 8px;
+    padding: 18px 20px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    font-size: 12.5px;
+    line-height: 1.9;
+    margin: 14px 0;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .hl  { color: #7dd3fc; }
+  .hl2 { color: #86efac; }
+  .dim { color: #fbbf24; }
+  .cm  { color: #64748b; }
+
+  /* ── Noise grid ── */
+  .noise-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(232px, 1fr)); gap: 12px; margin: 14px 0; }
+  .noise-card {
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 13px 15px;
+  }
+  .noise-card .feature { font-weight: 700; font-size: 13px; margin-bottom: 3px; }
+  .noise-card .dist { color: var(--accent); font-size: 12px; font-family: monospace; margin-bottom: 5px; }
+  .noise-card .reason { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
+
+  /* ── Badges ── */
+  .badge {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 20px;
+    margin-left: 5px;
+    vertical-align: middle;
+  }
+  .badge.done    { background: var(--success-bg); color: var(--success); }
+  .badge.planned { background: var(--warn-bg);    color: var(--warn);    }
+  .badge.wip     { background: var(--info-bg);    color: var(--info);    }
+  .badge.best    { background: var(--purple-bg);  color: var(--purple);  }
+
+  /* ── Lists ── */
+  ul, ol { padding-left: 20px; margin-bottom: 12px; }
+  li { margin-bottom: 5px; }
+  li::marker { color: var(--accent); }
+
+  /* ── Two-column ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 14px 0; }
+  @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* ── Equation box ── */
+  .eq {
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 18px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    margin: 12px 0 18px;
+    text-align: center;
+    color: var(--text);
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 920px) {
+    nav { display: none; }
+    main { padding: 24px 18px 60px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<!-- ════════════════ SIDEBAR ════════════════ -->
+<nav>
+  <div class="nav-logo">
+    <span>CSCI 5527 · UMN</span>
+    <p>Vehicle Velocity from<br>Temporal BEV</p>
+  </div>
+  <a href="#motivation" class="sec">1. Motivation &amp; Background</a>
+  <a href="#mot-problem" class="sub">The problem</a>
+  <a href="#mot-gap" class="sub">Gaps in current methods</a>
+  <a href="#mot-approach" class="sub">Our approach</a>
+  <div class="nav-divider"></div>
+  <a href="#dataset" class="sec">2. Dataset &amp; Filtering</a>
+  <a href="#ds-nuscenes" class="sub">nuScenes</a>
+  <a href="#ds-filter" class="sub">Filtering criteria</a>
+  <a href="#ds-split" class="sub">Train / val split</a>
+  <div class="nav-divider"></div>
+  <a href="#representation" class="sec">3. Data Representation</a>
+  <a href="#rep-bev" class="sub">LiDAR BEV (22 channels)</a>
+  <a href="#rep-crops" class="sub">Vehicle-centered crops</a>
+  <a href="#rep-box" class="sub">Box parameters</a>
+  <div class="nav-divider"></div>
+  <a href="#architecture" class="sec">4. Model Architecture</a>
+  <a href="#arch-bev" class="sub">BEV encoder</a>
+  <a href="#arch-crop" class="sub">Crop encoder</a>
+  <a href="#arch-temporal" class="sub">Temporal model</a>
+  <a href="#arch-full" class="sub">Full architecture</a>
+  <div class="nav-divider"></div>
+  <a href="#noise" class="sec">5. Synthetic Noise</a>
+  <a href="#noise-why" class="sub">Why synthetic noise?</a>
+  <a href="#noise-design" class="sub">Noise model</a>
+  <a href="#noise-camera" class="sub">Camera detector issue</a>
+  <div class="nav-divider"></div>
+  <a href="#training" class="sec">6. Training</a>
+  <a href="#train-config" class="sub">Configuration</a>
+  <a href="#train-loss" class="sub">Loss function</a>
+  <a href="#train-gpu" class="sub">GPU optimization</a>
+  <a href="#train-hw" class="sub">Hardware</a>
+  <div class="nav-divider"></div>
+  <a href="#results" class="sec">7. Results</a>
+  <a href="#res-methods" class="sub">Method comparison</a>
+  <a href="#res-numbers" class="sub">Best model metrics</a>
+  <a href="#res-distance" class="sub">Error by distance</a>
+  <div class="nav-divider"></div>
+  <a href="#plans" class="sec">8. Planned Experiments</a>
+  <a href="#plan-kfrm" class="sub">KF + Residual</a>
+  <a href="#plan-ablation" class="sub">T ablation</a>
+  <a href="#plan-other" class="sub">Other plans</a>
+  <div class="nav-divider"></div>
+  <a href="#limits" class="sec">9. Limitations</a>
+  <a href="#impl" class="sec">10. Implementation Notes</a>
+</nav>
+
+<!-- ════════════════ MAIN ════════════════ -->
+<main>
+
+<!-- ── Hero ── -->
+<div class="hero">
+  <div class="hero-tag">CSCI 5527 — Deep Learning &nbsp;·&nbsp; University of Minnesota &nbsp;·&nbsp; Spring 2026</div>
+  <h1>Estimating Vehicle Velocity from<br>Temporal Multi-Camera BEV Representations</h1>
+  <div class="subtitle">Fusing LiDAR bird's-eye view context, vehicle-centered crops, and 3D bounding box kinematics across T consecutive frames with a Transformer temporal model to outperform naive velocity baselines on nuScenes.</div>
+  <div class="hero-stats">
+    <div class="hero-stat">
+      <div class="val green">1.145</div>
+      <div class="lbl">m/s mean vector error (val)</div>
+    </div>
+    <div class="hero-stat">
+      <div class="val green">46.1%</div>
+      <div class="lbl">better than FD baseline</div>
+    </div>
+    <div class="hero-stat">
+      <div class="val">5.82 ms</div>
+      <div class="lbl">inference latency / sample</div>
+    </div>
+    <div class="hero-stat">
+      <div class="val">1,562</div>
+      <div class="lbl">validation samples (nuScenes val)</div>
+    </div>
+  </div>
+  <div class="hero-authors">Aayush Anand &nbsp;·&nbsp; Jack Baude &nbsp;·&nbsp; Lilian C. Freitas &nbsp;·&nbsp; Srijan K. Pal</div>
+</div>
+
+<!-- ════════════════════════════════════ -->
+<!-- §1 MOTIVATION -->
+<!-- ════════════════════════════════════ -->
+<section id="motivation">
+  <h2><span class="sec-num">1</span> Motivation &amp; Background</h2>
+
+  <h3 id="mot-problem">The Problem</h3>
+  <p>Accurate <strong>per-object velocity estimation</strong> is one of the most critical capabilities for a self-driving vehicle. Every downstream module depends on it:</p>
+  <ul>
+    <li><strong>Prediction:</strong> where will this vehicle be in 3 seconds? (requires knowing its current velocity)</li>
+    <li><strong>Planning:</strong> is it safe to merge? Can I overtake? (requires relative velocity accuracy to within ~0.5 m/s)</li>
+    <li><strong>Tracking / association:</strong> matching detections across frames assumes velocity is known</li>
+    <li><strong>Safety:</strong> detecting a car that appears stationary but is actually approaching at 5 m/s is the difference between a collision and a safe merge</li>
+  </ul>
+  <p>The primary sensor for 3D perception in autonomous driving is <strong>LiDAR</strong>. A LiDAR measures precise 3D positions of reflective surfaces — but it does not directly measure velocity. Velocity must be inferred from how those positions change across consecutive frames.</p>
+
+  <h3 id="mot-gap">Gaps in Current Methods</h3>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Method</th><th>How it works</th><th>Key limitation</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>Finite difference (FD)</strong></td>
+          <td>Δpos / Δt across two frames</td>
+          <td>Position noise is <em>amplified</em> by differentiation. 0.3 m position error → ~0.85 m/s velocity noise at 0.5 s spacing. No smoothing.</td>
+        </tr>
+        <tr>
+          <td><strong>Kalman / tracking filter</strong></td>
+          <td>Constant-velocity model over multiple frames</td>
+          <td>Still limited by the same noisy detections. Constant-velocity assumption breaks during turns or braking. No use of LiDAR structure.</td>
+        </tr>
+        <tr>
+          <td><strong>Optical flow (cameras)</strong></td>
+          <td>Image-space motion estimation</td>
+          <td>Measures motion <em>relative to ego</em>; requires ego-motion subtraction. Sensitive to lighting, occlusion. Does not give absolute velocity directly.</td>
+        </tr>
+        <tr>
+          <td><strong>Radar Doppler</strong></td>
+          <td>Direct radial velocity measurement</td>
+          <td>Only the component pointing toward/away from ego. Lateral velocity (perpendicular to radar beam) is invisible. Sparse spatial coverage.</td>
+        </tr>
+        <tr>
+          <td><strong>End-to-end velocity head</strong><br>(CenterPoint, BEVFusion)</td>
+          <td>Velocity predicted directly from single-frame features</td>
+          <td>Single-frame: cannot average out per-frame noise. Large monolithic models (~50–200M params) — velocity is a minor output, not the focus.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="mot-approach">Our Approach: Combine All Three Modalities + Temporal Context</h3>
+  <p>We propose training a small, dedicated velocity-estimation network that fuses three complementary signals across T=4 consecutive frames:</p>
+
+  <div class="two-col">
+    <div class="callout info" style="margin:0">
+      <strong>LiDAR BEV context</strong>
+      The scene-level occupancy map gives rich geometric context — road geometry, surrounding vehicles, their orientations. A moving vehicle leaves a characteristic "smear" in accumulated sweeps that correlates with its velocity.
+    </div>
+    <div class="callout info" style="margin:0">
+      <strong>Vehicle-centered crop</strong>
+      A tight 64×64 close-up of the target vehicle's LiDAR footprint. Shape, occupancy density, and how the crop changes frame-to-frame carry strong motion cues invisible in the coarse global BEV.
+    </div>
+    <div class="callout info" style="margin:0">
+      <strong>3D box trajectory</strong>
+      Position, dimensions, heading, and a kinematic velocity prior (FD or Kalman) over T frames. Heading angle tells the model which direction the vehicle <em>should</em> move; the kinematic estimate gives a rough starting point that the model refines.
+    </div>
+    <div class="callout info" style="margin:0">
+      <strong>Temporal Transformer</strong>
+      4 consecutive frames (~2 seconds of history) let the model average out per-frame noise, detect acceleration/deceleration trends, and handle frames with anomalous detections using surrounding context.
+    </div>
+  </div>
+
+  <div class="callout key">
+    <strong>Core insight — residual prediction</strong>
+    Instead of predicting full velocity from scratch, the model predicts the <em>correction</em> to a kinematic estimate: <code>GT_vel − vhat_FD</code>. FD already gets the rough direction right; the model just needs to fix the noise. This decomposition dramatically tightens the prediction target and improves accuracy.
+  </div>
+
+  <p>The result is a <strong>small, fast, detector-agnostic</strong> module (≈4.5M parameters, 5.82 ms/sample) that plugs into any existing autonomous driving stack alongside any 3D detector, and delivers 46% better velocity estimates than the standard finite-difference baseline.</p>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- §2 DATASET -->
+<!-- ════════════════════════════════════ -->
+<section id="dataset">
+  <h2><span class="sec-num">2</span> Dataset &amp; Filtering</h2>
+
+  <h3 id="ds-nuscenes">nuScenes</h3>
+  <p><strong>nuScenes</strong> is a large-scale autonomous driving benchmark collected by Motional in Boston and Singapore. It provides synchronized LiDAR, 6 surround cameras, 5 radars, GPS, and IMU. Key statistics:</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Property</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Total scenes</td><td>1,000 (700 train + 150 val + 150 test — official split)</td></tr>
+        <tr><td>Scene duration</td><td>~20 seconds each</td></tr>
+        <tr><td>Keyframe rate</td><td>2 Hz (one annotated frame every 0.5 s)</td></tr>
+        <tr><td>LiDAR sweeps between keyframes</td><td>10 (at 20 Hz)</td></tr>
+        <tr><td>LiDAR sensor</td><td>Velodyne HDL-32E, 32 beams, 360° horizontal coverage</td></tr>
+        <tr><td>Cameras</td><td>6 surround (FRONT, FRONT_LEFT, FRONT_RIGHT, BACK, BACK_LEFT, BACK_RIGHT)</td></tr>
+        <tr><td>Velocity annotations</td><td>Per-object [v<sub>x</sub>, v<sub>y</sub>] in m/s derived from annotated position sequences</td></tr>
+        <tr><td>Dataset we use</td><td>v1.0-trainval (850 annotated scenes); test split withheld</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>We use only <strong>LiDAR</strong> point clouds for BEV generation, and nuScenes <strong>ground-truth annotations</strong> for bounding box positions and velocity labels. Camera images are not used directly — instead, realistic camera detector noise is <em>synthetically injected</em> into the GT boxes during training (see §5).</p>
+
+  <h3 id="ds-filter">Instance Filtering</h3>
+  <p>We target <code>vehicle.car</code> and apply the following filters to select high-quality, non-trivial training instances. An instance must satisfy <em>all</em> conditions in <em>every frame it appears in</em>:</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Criterion</th><th>Threshold</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>Category</td><td><code>vehicle.car</code></td><td>Best-represented category in nuScenes; focus scope</td></tr>
+        <tr><td>Minimum speed</td><td>0.5 m/s per frame</td><td>Exclude parked / stationary vehicles — trivially predictable as ≈ 0</td></tr>
+        <tr><td>Maximum speed</td><td>30.0 m/s per frame</td><td>Remove annotation outliers and physically implausible values</td></tr>
+        <tr><td>Minimum track length</td><td>39 frames</td><td>Ensures enough frames for sliding-window sampling with T=4 and a boundary gap</td></tr>
+        <tr><td>Maximum distance from ego</td><td>50 m</td><td>LiDAR returns thin out beyond 50 m; BEV quality degrades significantly</td></tr>
+        <tr><td>Camera visibility</td><td>Visible in ≥ 1 front camera (FRONT, FRONT_LEFT, FRONT_RIGHT) in <em>every</em> frame</td><td>Ensures the vehicle is in the field of view where camera-noise augmentation is realistic</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout good">
+    <strong>Result</strong>
+    Applying all filters to the full nuScenes trainval dataset yields <strong>314 qualifying vehicle instances</strong> across 850 scenes, stored in <code>datasets/filtered_full.csv</code>.
+  </div>
+
+  <h3 id="ds-split">Train / Val Split &amp; Sample Counts</h3>
+  <p>We use the <strong>official nuScenes scene-level split</strong> (<code>split_mode: scene</code>). Instances whose scene belongs to the 700 training scenes form the training set; instances in the 150 validation scenes form the validation set. This guarantees <em>zero scene overlap</em> — the model cannot memorize scene-specific geometry or traffic patterns.</p>
+
+  <p>For each qualifying instance, the dataset constructs all <strong>overlapping T-frame sliding windows</strong> of consecutive valid frames. A window is kept only if all T frames are valid (in range, good LiDAR data) and their indices are consecutive (no gaps). The label for each window is the GT velocity at the <em>last</em> frame — predicting current state from recent history.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Split</th><th>Scenes</th><th>Qualifying instances</th><th>Sliding-window samples (T=4)</th></tr></thead>
+      <tbody>
+        <tr><td>Train</td><td>700</td><td>~264</td><td>~10,000+</td></tr>
+        <tr><td>Val</td><td>150</td><td>~50</td><td><strong>1,562</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>The 1,562 validation samples are used for all reported metrics. Each sample contains T=4 consecutive frames for a single vehicle instance in a validation scene.</p>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- §3 DATA REPRESENTATION -->
+<!-- ════════════════════════════════════ -->
+<section id="representation">
+  <h2><span class="sec-num">3</span> Data Representation</h2>
+
+  <p>The data pipeline (<code>scripts/save_bev.py</code>) converts raw nuScenes data into three complementary tensor representations per keyframe. These are pre-computed and cached as <code>.npy</code> files to avoid re-reading LiDAR data every epoch.</p>
+
+  <div class="pipeline">
+    <div class="pipe-step">Raw LiDAR<br>(32 beams, ~70k pts / sweep)</div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step">Accumulate 10 sweeps<br>+ ego-motion compensation</div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step">Voxelize<br>→ 22-channel BEV</div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step">Extract vehicle crop<br>+ save box params</div>
+  </div>
+
+  <h3 id="rep-bev">LiDAR BEV — 22 Channels, 500 × 500</h3>
+
+  <p>All 10 LiDAR sweeps between consecutive keyframes are <strong>accumulated</strong> into a single dense point cloud per keyframe. Each sweep is transformed into the ego coordinate frame of the keyframe using the provided odometry and IMU data — this "ego-motion compensation" ensures that static scene elements stack cleanly rather than smearing due to ego motion.</p>
+
+  <p>The compensated point cloud is then voxelized into a 500 × 500 × 22 tensor covering ±50 m around the ego vehicle at 0.2 m/pixel resolution. Each column of voxels (same x, y) is summarized into 22 scalar features:</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Channel(s)</th><th>Feature</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>Log point density</td><td><code>log(1 + n_points)</code> — occupied cells stand out from empty; log prevents outlier dominance</td></tr>
+        <tr><td>1</td><td>Mean height z</td><td>Average z-coordinate of all points in column — encodes object type (ground vs. car vs. building)</td></tr>
+        <tr><td>2</td><td>Max height z</td><td>Tallest point in column — top of vehicles, poles, etc.</td></tr>
+        <tr><td>3</td><td>Mean LiDAR intensity</td><td>Average reflectivity — helps distinguish road markings (bright), glass (dim), metal (bright)</td></tr>
+        <tr><td>4</td><td>Min height z</td><td>Lowest return — near-ground level, useful for detecting underbody structure</td></tr>
+        <tr><td>5</td><td>Height spread</td><td>max z − min z — distinguishes thin flat objects from tall ones</td></tr>
+        <tr><td>6–21</td><td>Height-bin occupancy (16 bins)</td><td><code>log(1 + count)</code> per 0.25 m height slice from −1 m to +3 m; encodes vertical structure (wheels at 0 m, door panels at 0.5–1.5 m, roof at 1.5 m)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout info">
+    <strong>Why 10 sweeps for the full BEV?</strong>
+    A single LiDAR sweep covers each horizontal angle only once (~70k points). Accumulating 10 sweeps increases point density ~10×, filling in coverage gaps and making the BEV much richer — especially important at far ranges (&gt;30 m) where individual sweep returns are sparse.
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>BEV parameter</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Coverage area</td><td>100 m × 100 m (±50 m around ego)</td></tr>
+        <tr><td>Grid resolution</td><td>500 × 500 pixels at 0.2 m/pixel</td></tr>
+        <tr><td>Channels</td><td>22 (6 scalar features + 16 height bins)</td></tr>
+        <tr><td>Sweeps accumulated</td><td>10 (full BEV) / 3 (vehicle crop)</td></tr>
+        <tr><td>Storage format</td><td><code>(22, 500, 500)</code> float32 .npy, ~22 MB per frame</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="rep-crops">Vehicle-Centered Crops — 64 × 64</h3>
+  <p>A tight crop centered on the <em>target vehicle</em> is extracted dynamically from each frame's BEV. This gives the model a close-up view of the vehicle's own LiDAR footprint, where subtle changes between frames reveal motion direction and speed.</p>
+
+  <ul>
+    <li><strong>Size:</strong> 16 m × 16 m physical extent → 80 px × 80 px from the BEV grid → bilinearly downsampled to <strong>64 × 64 px</strong></li>
+    <li><strong>Centered</strong> on the annotated box center position for that frame (tracks the vehicle across frames)</li>
+    <li><strong>Rotation-aligned:</strong> the crop region is rotated by <code>−yaw</code> before extraction, so the vehicle always faces the same canonical direction (forward along x-axis). This makes the model rotation-invariant — it never needs to learn "sideways" vs "forward" appearances separately.</li>
+    <li><strong>3 sweeps only:</strong> fewer sweeps means sharper boundaries; 10-sweep crops show motion blur from the vehicle's own movement, making the boundary harder to interpret</li>
+  </ul>
+
+  <div class="callout info">
+    <strong>Why extract crops separately?</strong>
+    In the 500×500 global BEV, a typical car at 20 m range occupies only about 15×7 pixels — too few for the encoder to reliably extract detailed cues. The 64×64 crop gives the model a full close-up view at ~4× the effective resolution, making vehicle shape, density patterns, and frame-to-frame changes much more visible.
+  </div>
+
+  <h3 id="rep-box">Box Parameters &amp; Kinematics — (T, 10)</h3>
+  <p>Per-frame annotated 3D bounding box parameters form the third input. The base box provides 7 features per frame:</p>
+  <div class="eq">[x, y, z, l, w, h, yaw]</div>
+  <p>When <code>add_kinematics: true</code>, five additional features are computed and appended, giving 12 features per frame. The model receives the first 10 (fd columns are diagnostic only):</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Index</th><th>Feature</th><th>How computed</th><th>Used by model</th></tr></thead>
+      <tbody>
+        <tr><td>0–6</td><td><code>[x, y, z, l, w, h, yaw]</code></td><td>nuScenes GT annotation (+ optional noise injection)</td><td>Yes</td></tr>
+        <tr><td>7</td><td><code>dt</code></td><td>UNIX timestamp difference to previous frame (seconds)</td><td>Yes</td></tr>
+        <tr><td>8–9</td><td><code>kf_vx, kf_vy</code></td><td>Velocity estimate from Kalman+RTS or naive finite-diff (config flag)</td><td>Yes — this is <em>vhat</em></td></tr>
+        <tr><td>10–11</td><td><code>fd_vx, fd_vy</code></td><td>Naive finite-diff Δpos/Δt (always stored)</td><td>No — display only in <code>infer.py</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>During training, columns 0–6 have realistic camera detector noise injected (see §5). Columns 7–9 are recomputed from the noisy positions, so <em>vhat</em> (kf_vx, kf_vy) is also noisy — matching what a deployed system would compute from camera detector outputs.</p>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- §4 MODEL ARCHITECTURE -->
+<!-- ════════════════════════════════════ -->
+<section id="architecture">
+  <h2><span class="sec-num">4</span> Model Architecture</h2>
+
+  <p><code>TemporalVelocityPredictor</code> processes a T-frame window in three parallel encoder branches, merges the features per frame, then runs a temporal model over the T merged representations to produce a single 2D velocity prediction.</p>
+
+  <p>Total model size: approximately <strong>4.5 million parameters</strong> (lightweight encoder combination). For reference, CenterPoint (a common velocity-capable detector) has ~30M parameters and processes the full scene — our model is a focused, lightweight add-on.</p>
+
+  <h3 id="arch-bev">BEV Encoder — (22, 500, 500) → 256-d</h3>
+  <p>The BEV encoder compresses a full-scene frame into a 256-dimensional feature vector using a <strong>depthwise-separable CNN</strong> with 4 stages and residual skip connections.</p>
+
+  <p>Each <em>_DSBlock</em> stage applies:</p>
+  <ol>
+    <li>Depthwise convolution (3×3, one filter per channel) — captures local spatial patterns without mixing channels</li>
+    <li>Pointwise convolution (1×1) — mixes channel information without spatial extent</li>
+    <li>BatchNorm + ReLU + residual skip connection</li>
+  </ol>
+  <p>Depthwise-separable convolutions use <em>far fewer parameters</em> than standard convolutions (factor of 9/C_out for a 3×3 kernel), enabling a 4-stage deep network that would be prohibitively expensive with standard conv layers.</p>
+
+  <div class="callout warn">
+    <strong>Why not ResNet18?</strong>
+    ResNet18 was tested (available via <code>bev_encoder: resnet18</code>, first conv replaced to accept 22 channels). It did not outperform the lightweight encoder. BEV data is a hand-crafted structured representation — the deep residual architecture designed for natural images does not bring the same benefit here. ResNet18 is also ~10× larger (~11.7M vs ~1.5M params) and ~30% slower per forward pass.
+  </div>
+
+  <h3 id="arch-crop">Crop Encoder — (22, 64, 64) → 128-d</h3>
+  <p>A simpler 3-layer CNN with BatchNorm compresses each vehicle crop to 128 dimensions. The small spatial size (64×64) makes a lightweight architecture sufficient — there is no need for deep stacking to reach a global receptive field.</p>
+
+  <div class="callout warn">
+    <strong>Why not EfficientNet-B0?</strong>
+    EfficientNet-B0 was tested (first conv replaced for 22 channels; weights initialized by averaging ImageNet pretrained weights across 3→22 channels). It showed no improvement over the 3-layer CNN. LiDAR BEV statistics are fundamentally different from RGB images — the pretrained features do not transfer. EfficientNet is also ~20× larger and slower, with no accuracy benefit.
+  </div>
+
+  <h3>Box Projection — (T, 10) → (T, 64)</h3>
+  <p>Box parameters per frame are projected from 10 dimensions to 64 with a single linear layer (no nonlinearity). This gives box features an equal "budget" in the combined embedding. An earlier version used 32 output dimensions (giving a combined dim of 416); correcting this to 64 raised the combined dim to <strong>448</strong> and improved performance.</p>
+
+  <h3 id="arch-temporal">Temporal Model — (T, 448) → (hidden_size,)</h3>
+  <p>The T per-frame embeddings (each 448-d) are fed into a temporal model to produce a single summary vector.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Variant</th><th>Output aggregation</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>Transformer encoder</strong> (2 layers, 4 heads) <span class="badge best">current best</span></td>
+          <td><strong>Mean pooling</strong> of all T token outputs → Linear(448 → hidden_size=318)</td>
+          <td><span class="badge done">Active</span></td>
+        </tr>
+        <tr>
+          <td>GRU</td>
+          <td>Final hidden state</td>
+          <td><span class="badge planned">Available (config flag)</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Key Transformer design choices:</p>
+  <ul>
+    <li><strong>Learnable positional encodings</strong> (via <code>nn.Embedding(T, 448)</code>) rather than fixed sinusoidal ones. With T=4 tokens, the model can learn a simple and effective per-position bias without relying on a general sinusoidal pattern designed for much longer sequences.</li>
+    <li><strong>Mean pooling</strong> (not last-token or CLS token). Average pooling gives all T frames equal weight in the final representation, making the model robust to frames with anomalous detections or partial occlusion. For short sequences (T=4), this consistently outperformed last-token extraction.</li>
+    <li><strong>FFN width = 512.</strong> The inner feed-forward width is wider than the model dimension (448), giving each layer sufficient capacity for per-token transformations without making the self-attention dimensionality unwieldy.</li>
+    <li><strong>4 attention heads</strong> (must evenly divide 448, i.e., 112 d/head). Each head can specialize on different aspects: relative positions, speed changes, heading consistency.</li>
+  </ul>
+
+  <h3 id="arch-full">Full Architecture</h3>
+  <div class="arch-box"><span class="hl">Full BEV</span>   (B, <span class="dim">T×22</span>, 500, 500) → reshape (B×T, 22, 500, 500) → <span class="hl">BEVEncoder</span>  → (B×T, 256) → (B, T, <span class="dim">256</span>) ─┐
+<span class="hl">Crop</span>       (B, <span class="dim">T×22</span>,  64,  64) → reshape (B×T, 22,  64,  64) → <span class="hl">CropEncoder</span> → (B×T, 128) → (B, T, <span class="dim">128</span>) ──┤
+<span class="hl">Box params</span> (B, T, <span class="dim">10</span>)             → Linear(10→64)                              → (B, T,  <span class="dim">64</span>) ──┘
+                                                                                          │
+                                          cat ──────────────────────────────────────────→ (B, T, <span class="dim">448</span>)
+                                                                                          │
+                                                          + learnable positional encodings
+                                                                                          │
+                                                     <span class="hl2">TransformerEncoder</span>(2 layers, 4 heads, FFN=512)
+                                                                                          │
+                                                                     mean pool → (B, <span class="dim">448</span>)
+                                                                                          │
+                                                              Linear(448 → <span class="dim">318</span>)  + ReLU + Dropout(0.35)
+                                                                                          │
+                                                              Linear(<span class="dim">318</span> → 2)
+                                                                                          │
+                                                              [<span class="hl2">v_x</span>, <span class="hl2">v_y</span>]  <span class="cm">(normalized residual space)</span></div>
+
+  <p>The encoders process the full <code>(B×T)</code> batch in a <em>single</em> forward pass (no Python loop over T), then reshape back to <code>(B, T, features)</code>. This makes GPU utilization efficient regardless of T.</p>
+
+  <div class="callout key">
+    <strong>Residual prediction — what the model actually outputs</strong>
+    With <code>residual_velocity: true</code>, the final output is not raw velocity but the correction:
+    <div class="eq" style="margin:10px 0 0; text-align:left">pred_residual = model(bev, crop, box)   <em>in normalized residual space</em>
+pred_vel = pred_residual × residual_std + residual_mean + vhat</div>
+    <p style="margin-top:8px">Concretely: if FD says "the car is doing 8 m/s" but GT is 10 m/s, the model learns to predict "+2 m/s correction" rather than "10 m/s". The correction distribution is much tighter (std ~0.5 m/s vs full velocity std ~2.3 m/s), making it an easier regression problem.</p>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- §5 SYNTHETIC NOISE -->
+<!-- ════════════════════════════════════ -->
+<section id="noise">
+  <h2><span class="sec-num">5</span> Synthetic Noise</h2>
+
+  <h3 id="noise-why">Why Inject Synthetic Noise?</h3>
+  <p>nuScenes GT annotations are essentially noise-free — human annotators carefully place 3D boxes, and the resulting velocity labels are high-quality. But at <strong>inference time</strong>, a deployed system would receive detections from a camera-based 3D detector (FCOS3D, BEVDet, DETR3D), not ground-truth boxes.</p>
+
+  <p>Camera detectors introduce systematic and random errors:</p>
+  <ul>
+    <li><strong>Depth errors:</strong> monocular depth estimation can be off by 10–40% at 30+ m</li>
+    <li><strong>Heading flips:</strong> distinguishing a car facing toward vs. away from the camera is ambiguous from a single camera</li>
+    <li><strong>Lateral jitter:</strong> small angular errors in image space create bursty lateral position noise</li>
+    <li><strong>Size regression to mean:</strong> detectors learn strong size priors and partially "shrink" predicted dimensions toward dataset averages</li>
+  </ul>
+
+  <p>Training on clean GT boxes and running inference on noisy detector boxes creates a <strong>train-inference domain gap</strong>. The kinematic estimate <em>vhat</em> computed from noisy positions would fall outside the distribution seen during training, degrading the residual prediction quality. Synthetic noise bridges this gap by making training conditions match inference conditions.</p>
+
+  <h3 id="noise-design">Noise Model Design</h3>
+  <p>Each noise source in <code>src/box_noise.py</code> uses a distribution matched to how that error physically arises in a camera detector:</p>
+
+  <div class="noise-grid">
+    <div class="noise-card">
+      <div class="feature">Depth (radial distance)</div>
+      <div class="dist">Log-Normal × multiplicative + Laplace outlier</div>
+      <div class="reason">Depth error scales roughly proportionally with distance (constant relative %) — log-normal captures this. Gross 2D→3D back-projection failures create heavy-tailed jumps (Laplace outlier component).</div>
+    </div>
+    <div class="noise-card">
+      <div class="feature">Lateral position</div>
+      <div class="dist">Laplace(0, σ_lateral)</div>
+      <div class="reason">Bursty image-space angular errors have heavier tails than Gaussian with the same standard deviation — Laplace matches this profile better.</div>
+    </div>
+    <div class="noise-card">
+      <div class="feature">Height z</div>
+      <div class="dist">Laplace + positive bias</div>
+      <div class="reason">Imperfect ground-plane estimation causes systematic height overestimation; Laplace captures occasional large errors in both directions.</div>
+    </div>
+    <div class="noise-card">
+      <div class="feature">Yaw / heading</div>
+      <div class="dist">4-component mixture:<br>Laplace(0) + Laplace(π) + Laplace(±π/2) + Uniform</div>
+      <div class="reason">The dominant failure mode for cameras is a 180° "head-on vs. rear" confusion. The mixture captures: correct yaw, full 180° flip, 90° ambiguity, and random failures.</div>
+    </div>
+    <div class="noise-card">
+      <div class="feature">Dimensions (l, w, h)</div>
+      <div class="dist">Shared log-normal scale × per-axis Laplace + regression-to-mean shrinkage</div>
+      <div class="reason">Detectors learn strong size priors from training data, partially shrinking predictions toward dataset averages. The shared log-normal captures correlated over/under-size across all three dimensions.</div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Parameter</th><th>Value</th><th>Effect</th></tr></thead>
+      <tbody>
+        <tr><td><code>noise_scale</code></td><td>0.5</td><td>Global σ multiplier: 0 = off, 1 = calibrated to real camera detectors, &gt;1 = worse</td></tr>
+        <tr><td><code>depth_outlier_prob</code></td><td>0.015</td><td>Per-frame probability of a gross depth error (large position jump)</td></tr>
+        <tr><td><code>yaw_pi_flip_prob</code></td><td>0.001</td><td>Per-frame probability of a 180° heading flip; ±90° flip occurs at ~40% of this rate</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Noise is applied <strong>independently per frame</strong> — no shared bias across the T frames — simulating the per-frame independent errors of a detector without a tracking prior. At <code>noise_scale=0.5</code>, the noise level is deliberately conservative (half the calibrated level), avoiding training instability while still closing the domain gap.</p>
+
+  <div class="callout good">
+    <strong>Validating realism</strong>
+    The noisy FD velocity estimate (vhat) computed from noise-injected positions achieves a mean vector error of <strong>2.123 m/s</strong> on the validation set — directly comparable to what published camera-only 3D detectors achieve on nuScenes velocity estimation (~1.5–3 m/s depending on range). This confirms the noise injection produces realistic degradation.
+  </div>
+
+  <h3 id="noise-camera">Why Not Use Actual Camera Detector Outputs?</h3>
+  <p>Using real detector outputs (e.g., from BEVFormer or BEVDet) instead of synthetic noise would seem more realistic, but introduces serious practical problems:</p>
+
+  <ul>
+    <li><strong>Detection gaps reduce dataset size dramatically.</strong> Camera detectors frequently miss vehicles (false negatives) or lose tracking across frames. An instance with 40 GT annotations might have only 20 matched detections — dropping it below our 39-frame threshold and eliminating it from training. Synthetic noise preserves all 314 instances across all their frames.</li>
+    <li><strong>Association / tracking required.</strong> Raw detector outputs must be matched across frames into tracks before they can be used. This adds a complex preprocessing step and introduces additional matching noise.</li>
+    <li><strong>Inference cost.</strong> Running BEVFormer inference on the full nuScenes dataset takes ~1 hour on a GPU. Synthetic noise adds microseconds per batch during training.</li>
+    <li><strong>Detector-specific tuning.</strong> Noise from BEVFormer differs from FCOS3D differs from BEVDet. Synthetic noise — parameterized by <code>noise_scale</code> — generalizes across detector families and is not tied to any one model.</li>
+  </ul>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- §6 TRAINING -->
+<!-- ════════════════════════════════════ -->
+<section id="training">
+  <h2><span class="sec-num">6</span> Training</h2>
+
+  <h3 id="train-config">Current Best Configuration</h3>
+  <p>All hyperparameters are defined in <code>configs/train.yaml</code>. The configuration below produced the best results to date:</p>
+
+  <pre><code>data:
+  add_kinematics:       true    # append [dt, vx̂, vŷ, fd_vx, fd_vy] to box features
+  box_noise:            true    # inject synthetic camera noise during training
+  use_kalman_velocity:  false   # finite-diff vhat (not Kalman) — current best
+  residual_velocity:    true    # predict (GT_vel − vhat); add vhat back at inference
+
+training:
+  seed:         552702          # fixed for reproducibility
+  T:            4               # 4 consecutive keyframes per sample
+  batch_size:   10
+  accum_steps:  4               # effective batch = 40
+  epochs:       30
+  lr:           2.0e-4
+  weight_decay_encoder:   1.0e-3
+  weight_decay_temporal:  1.0e-2
+  weight_decay_other:     0.0
+  scheduler:    cosine
+  grad_clip:    1.0
+  huber_delta:  0.5
+
+model:
+  bev_encoder:            lightweight   # DS-block CNN
+  crop_encoder:           lightweight   # 3-layer CNN
+  temporal_model:         transformer   # 2 layers, 4 heads
+  transformer_nhead:      4
+  transformer_num_layers: 2
+  transformer_dim_feedforward: 512
+  hidden_size:            318
+  dropout:                0.35</code></pre>
+
+  <h3 id="train-loss">Loss Function — Huber Loss (δ = 0.5)</h3>
+  <p>Training uses <strong>Huber loss</strong> (Smooth L1) on the normalized 2D velocity residual:</p>
+
+  <div class="eq">L<sub>Huber</sub>(r) = { 0.5 × r² / δ     if |r| &lt; δ   (quadratic, like MSE)
+             { |r| − 0.5δ        if |r| ≥ δ   (linear, like MAE)</div>
+
+  <p>With δ=0.5 and velocities normalized to ~unit variance (σ<sub>vx</sub> ≈ 2.27 m/s, σ<sub>vy</sub> ≈ 0.66 m/s), the quadratic region covers ~0.22 m/s error in v<sub>x</sub> and ~0.76 m/s in v<sub>y</sub>. Within this range the loss behaves like MSE (encouraging precision near zero error); beyond it, the loss becomes linear (like MAE), downweighting large outliers.</p>
+
+  <div class="callout info">
+    <strong>Why not pure MSE?</strong>
+    MSE squares large errors — outlier frames (aggressive acceleration, annotation noise, rare heading-flip mismatches) would dominate the gradient and pull the model away from good predictions on typical samples. Huber loss's linear tail soft-ignores these extremes while still precisely penalizing near-zero errors where accuracy matters most for safety.
+  </div>
+
+  <h3 id="train-gpu">GPU Optimization</h3>
+
+  <h4>Gradient Accumulation</h4>
+  <p>Physical batch size = 10, accumulated over 4 steps → <strong>effective batch = 40</strong>. BEV stacks are memory-heavy: one sample (T=4 frames) is (4×22, 500, 500) ≈ 88 MB in float32. Accumulation lets us train with a large effective batch without requiring 40× GPU VRAM. The loss is divided by <code>accum_steps</code> each step so gradient magnitudes remain consistent.</p>
+
+  <h4>Bfloat16 Automatic Mixed Precision</h4>
+  <p>The <code>--amp</code> flag enables bfloat16 AMP. Unlike float16 AMP, bfloat16 has the same exponent range as float32, so gradient scaling is usually not needed — training is more numerically stable. AMP provides ~40% wall-clock speedup on Ada/Ampere GPUs by running convolutions in half precision while keeping sensitive operations (loss, norms) in float32.</p>
+
+  <h4>torch.compile</h4>
+  <p>The <code>--compile</code> flag applies <code>torch.compile</code> (PyTorch 2.0+), which traces the computation graph and compiles GPU kernels ahead of time. After a warmup period of ~10–20 batches, throughput improves by ~20% for the encoder convolutional stages.</p>
+
+  <h4>Per-Component Weight Decay</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Parameter group</th><th>Weight decay</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>BEV + crop encoder conv weights (excl. biases / BatchNorm)</td><td>1e-3</td><td>Prevents overfitting in the spatial feature extractors</td></tr>
+        <tr><td>Transformer weight matrices</td><td>1e-2</td><td>Higher regularization for the most expressive component; standard practice for Transformers</td></tr>
+        <tr><td>Box projection + prediction head</td><td>0.0</td><td>Small linear layers; regularization provides no measurable benefit</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>Gradient Clipping + Cosine LR Scheduler</h4>
+  <p>Global gradient norm is clipped to 1.0 before every optimizer step, preventing large gradient spikes from destabilizing training. The learning rate follows a cosine annealing schedule from 2×10⁻⁴ down to ~0 over 30 epochs, providing smooth decay without abrupt transitions.</p>
+
+  <h3 id="train-hw">Hardware &amp; Reproducibility</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>GPU</td><td>Single CUDA GPU, bfloat16 AMP capable (Ada Lovelace / Ampere)</td></tr>
+        <tr><td>Training epochs</td><td>30</td></tr>
+        <tr><td>Random seed</td><td>552702 (applied to Python <code>random</code>, NumPy, PyTorch, CUDA)</td></tr>
+        <tr><td>Box noise RNG</td><td>Per-sample deterministic seed (global seed + sample index) — same noise pattern every epoch</td></tr>
+        <tr><td>Checkpoints</td><td><code>best_model.pt</code> (lowest val loss), <code>latest_ckpt.pt</code> (every epoch, for <code>--resume</code>), <code>last_model.pt</code> (final epoch)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Each checkpoint is fully self-contained: it stores model weights, optimizer and scheduler state, epoch number, loss history, and all normalization statistics (label_mean/std, residual_mean/std, box_mean/std). Inference via <code>scripts/infer.py</code> requires only the checkpoint — no config file needed.</p>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- §7 RESULTS -->
+<!-- ════════════════════════════════════ -->
+<section id="results">
+  <h2><span class="sec-num">7</span> Results &amp; Method Comparison</h2>
+
+  <h3 id="res-methods">Velocity Estimation Methods</h3>
+  <p>We compare four strategies for estimating vehicle velocity from bounding box position sequences. All methods are evaluated on the same 1,562 validation samples using nuScenes GT velocity as the target.</p>
+
+  <div class="method-grid">
+    <div class="method-card">
+      <div class="mc-tag">Baseline</div>
+      <h4>Finite Difference (FD)</h4>
+      <div class="err bad">2.123 m/s</div>
+      <p><strong>How:</strong> (pos[t] − pos[t−1]) / dt using last two frames. No training. Microsecond latency.<br><br><strong>Problem:</strong> position noise is amplified by differentiation. 0.3 m position error → ~0.85 m/s velocity noise at Δt=0.5 s.</p>
+    </div>
+    <div class="method-card">
+      <div class="mc-tag">Classical</div>
+      <h4>Kalman Filter + RTS</h4>
+      <div class="err mid">~1.8 m/s</div>
+      <p><strong>How:</strong> Constant-velocity forward KF + backward RTS smoother over T frames. Measurement noise matched to expected camera detector profile.<br><br><strong>Limit:</strong> Constant-velocity assumption breaks during turns/braking. Still limited by noisy detections.</p>
+    </div>
+    <div class="method-card highlight">
+      <div class="mc-tag">Our method — current best</div>
+      <h4>Residual Model on FD (RM-FD)</h4>
+      <div class="err good">1.145 m/s</div>
+      <p><strong>How:</strong> Neural network predicts (GT_vel − FD_vhat); adds back FD_vhat at inference. Uses BEV + crop + box over T=4 frames.<br><br><strong>Gain:</strong> 46.1% better than FD baseline. FD gets the rough direction right; the model corrects the noise.</p>
+    </div>
+    <div class="method-card">
+      <div class="mc-tag">In progress</div>
+      <h4>Residual Model on KF (RM-KF)</h4>
+      <div class="err pending">TBD</div>
+      <p><strong>How:</strong> Replace FD_vhat with KF_vhat. Kalman provides a tighter, lower-variance vhat, so the residual the model must predict is smaller and easier to learn.<br><br><strong>Status:</strong> Run in progress.</p>
+    </div>
+  </div>
+
+  <div class="callout info">
+    <strong>Why RM-FD beats plain KF</strong>
+    The Kalman filter can only smooth existing position estimates — it has no access to LiDAR shape information or multi-frame BEV context. Our residual model uses all three: scene context, vehicle crop appearance, and trajectory history. The model learns when FD is systematically wrong (e.g., a vehicle rounding a corner, where FD underestimates speed in the new direction) and applies the correct adjustment.
+  </div>
+
+  <h3 id="res-numbers">Best Model Metrics — RM-FD</h3>
+
+  <div class="metric-grid">
+    <div class="metric-card good">
+      <div class="val">1.145</div>
+      <div class="lbl">Mean vector error (m/s)</div>
+    </div>
+    <div class="metric-card plain">
+      <div class="val">0.782</div>
+      <div class="lbl">Median vector error (m/s)</div>
+    </div>
+    <div class="metric-card warn">
+      <div class="val">2.295</div>
+      <div class="lbl">P90 error (m/s)</div>
+    </div>
+    <div class="metric-card warn">
+      <div class="val">3.236</div>
+      <div class="lbl">P95 error (m/s)</div>
+    </div>
+    <div class="metric-card good">
+      <div class="val">46.1%</div>
+      <div class="lbl">Better than FD baseline</div>
+    </div>
+    <div class="metric-card plain">
+      <div class="val">5.82 ms</div>
+      <div class="lbl">Mean inference latency</div>
+    </div>
+  </div>
+
+  <p>The gap between mean (1.145) and median (0.782) indicates a right-skewed error distribution — most samples are predicted well, with occasional large errors on difficult cases (sudden maneuvers, 40+ m range, partial occlusion).</p>
+
+  <h3 id="res-distance">Error by Distance Bucket</h3>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Distance range</th><th class="num">n samples</th><th class="num">Mean error (m/s)</th><th class="num">Median error (m/s)</th><th class="num">P90 (m/s)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0–20 m</td><td class="num">694</td><td class="num">1.109</td><td class="num">0.655</td><td class="num">2.167</td></tr>
+        <tr><td>20–40 m</td><td class="num">766</td><td class="num">1.116</td><td class="num">0.854</td><td class="num">2.205</td></tr>
+        <tr><td>40–60 m</td><td class="num">102</td><td class="num">1.610</td><td class="num">1.376</td><td class="num">3.054</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Performance is nearly flat at 0–40 m and degrades noticeably at 40–60 m. This is expected: LiDAR point density decreases with range (fewer returns per voxel column), kinematic estimates become noisier, and the BEV representation of the vehicle is less informative. The model still outperforms FD at all distance ranges.</p>
+
+  <div class="callout key">
+    <strong>Interpretation: mean vs. median</strong>
+    The median error of 0.782 m/s means <em>more than half of all predictions</em> are within ~0.8 m/s of ground truth. For autonomous driving at typical urban speeds (20–50 km/h ≈ 5.5–14 m/s), a 0.8 m/s error is approximately 5–15% relative error — sufficient for safe planning decisions. The long tail (P90 &gt; 2 m/s) represents genuinely difficult cases where further work is needed.
+  </div>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- §8 PLANNED EXPERIMENTS -->
+<!-- ════════════════════════════════════ -->
+<section id="plans">
+  <h2><span class="sec-num">8</span> Planned Experiments</h2>
+
+  <h3 id="plan-kfrm">KF + Residual Model <span class="badge wip">In Progress</span></h3>
+  <p>The next experiment replaces finite-diff vhat with the <strong>Kalman filter + RTS smoother</strong> velocity estimate (<code>use_kalman_velocity: true</code>). The Kalman filter uses all T noisy positions jointly with matched anisotropic measurement noise to produce a smoother vhat — the residual (GT_vel − KF_vhat) should have lower variance than (GT_vel − FD_vhat), making it a tighter target for the neural network to predict.</p>
+
+  <p>The KF smoother (<code>src/kalman.py</code>) uses:</p>
+  <ul>
+    <li>State: [p<sub>x</sub>, p<sub>y</sub>, v<sub>x</sub>, v<sub>y</sub>], constant-velocity motion model</li>
+    <li>Process noise: σ<sub>a</sub> = 0.5 m/s² (prior on acceleration magnitude)</li>
+    <li>Measurement noise R: per-step, computed from current range and azimuth to match the box noise model's anisotropic depth/lateral profile</li>
+    <li>RTS backward pass: ensures frame t=0 is informed by all T frames, not just the first two</li>
+  </ul>
+
+  <h3 id="plan-ablation">T Ablation <span class="badge planned">Planned</span></h3>
+  <p>We plan a systematic study of temporal window size T ∈ {2, 3, 4, 6, 8}.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>T value</th><th>Time window</th><th>Hypothesis</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>2</td><td>~1.0 s</td><td>Insufficient temporal context; likely near FD performance</td><td><span class="badge planned">Planned</span></td></tr>
+        <tr><td>3</td><td>~1.5 s</td><td>Some smoothing; Kalman likely also benefits</td><td><span class="badge planned">Planned</span></td></tr>
+        <tr><td><strong>4</strong></td><td><strong>~2.0 s</strong></td><td><strong>Current — mean error 1.145 m/s</strong></td><td><span class="badge done">Done</span></td></tr>
+        <tr><td>6</td><td>~3.0 s</td><td>More context, but constant-velocity assumption degrades; memory cost increases</td><td><span class="badge planned">Planned</span></td></tr>
+        <tr><td>8</td><td>~4.0 s</td><td>Likely diminishing returns; heavier compute</td><td><span class="badge planned">Planned</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout info">
+    <strong>Implementation note</strong>
+    Changing T requires no dataset regeneration — the sliding window is constructed at load time from per-frame .npy files. However, a model trained at T=4 cannot be directly used at T=6 (learnable positional embeddings are fixed at T). Separate checkpoints must be trained for each T value.
+  </div>
+
+  <h3 id="plan-other">Other Planned Experiments</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Experiment</th><th>Config key</th><th>Expected benefit</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Noise scale ablation</td>
+          <td><code>box_noise_params.noise_scale</code> ∈ {0.25, 0.5, 0.75, 1.0}</td>
+          <td>Find the noise level that best calibrates training vs. inference gap</td>
+        </tr>
+        <tr>
+          <td>Subframes</td>
+          <td><code>use_subframes: true</code></td>
+          <td>Interleave far + near BEVs per keyframe, doubling effective BEV timesteps; may improve motion estimation from BEV alone</td>
+        </tr>
+        <tr>
+          <td>Delta-BEV channels</td>
+          <td><code>delta_bev: true</code></td>
+          <td>Append frame-to-frame BEV diffs as extra channels to explicitly highlight motion in the scene</td>
+        </tr>
+        <tr>
+          <td>Extended to other categories</td>
+          <td>Filter script changes</td>
+          <td>Truck, motorcycle, pedestrian — different dynamics, different BEV signatures</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- §9 LIMITATIONS -->
+<!-- ════════════════════════════════════ -->
+<section id="limits">
+  <h2><span class="sec-num">9</span> Limitations &amp; Discussion</h2>
+
+  <ul>
+    <li><strong>LiDAR-dependent.</strong> The BEV and crop inputs require LiDAR. The model cannot be deployed on camera-only stacks without significant architectural modification. Radar inputs are also unused.</li>
+
+    <li><strong>vehicle.car only.</strong> Only passenger cars are in scope. Trucks, motorcycles, cyclists, and pedestrians have different shapes, sizes, and dynamics — extending would require retraining or multi-class adaptation.</li>
+
+    <li><strong>Fixed T at inference.</strong> A model trained at T=4 must receive exactly T=4 frames. Short tracks (fewer than 4 valid consecutive frames) are dropped during sliding-window construction and produce no predictions.</li>
+
+    <li><strong>Speed estimation at long range degrades.</strong> The 40–60 m bucket shows consistently higher error (mean 1.61 vs. 1.11 m/s at 0–20 m). LiDAR point density decreases with range; vhat computed from sparser, noisier positions is less reliable.</li>
+
+    <li><strong>Constant-speed filtering may exclude important cases.</strong> The 0.5 m/s minimum speed filter removes all parked and very-slow vehicles — potentially missing safety-critical cases like a car rolling slowly through an intersection. This filter exists to keep training well-conditioned but limits deployment scope.</li>
+
+    <li><strong>GT annotation noise at high speed.</strong> nuScenes velocity annotations are derived from human-labeled 3D positions across frames. At high speeds or sharp turns, the annotated positions themselves may have slight errors that propagate into velocity labels. These are small but non-zero.</li>
+
+    <li><strong>Residual approach assumes vhat is reliable enough to be a useful prior.</strong> When FD produces a wildly incorrect estimate (e.g., a sudden depth outlier causing a 10 m position jump), the residual can be large and hard to predict. The model must essentially ignore vhat and predict full velocity — reducing it to the non-residual case. This is mitigated by the depth_outlier_prob noise augmentation during training.</li>
+  </ul>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- §10 IMPLEMENTATION NOTES -->
+<!-- ════════════════════════════════════ -->
+<section id="impl">
+  <h2><span class="sec-num">10</span> Implementation Notes</h2>
+
+  <h3>End-to-End Pipeline</h3>
+  <div class="pipeline">
+    <div class="pipe-step" style="font-size:12px">prepare_dataset.py<br>Merge blob archives</div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step" style="font-size:12px">filter_dataset.py<br>314 instances → CSV</div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step" style="font-size:12px">save_bev.py --batch<br>Generate all BEVs</div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step" style="font-size:12px">train.py<br>30 epochs → checkpoint</div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step" style="font-size:12px">infer.py<br>Predictions + metrics</div>
+  </div>
+
+  <h3>Normalization</h3>
+  <p>All inputs and outputs are normalized before being passed to the model. Statistics are computed once from the training set and saved in the checkpoint:</p>
+  <ul>
+    <li><strong>BEV channels:</strong> per-channel mean and std in <code>bev_channel_stats.npz</code>, applied in the dataset loader</li>
+    <li><strong>Box parameters:</strong> <code>box_mean</code> / <code>box_std</code> — per-dimension across all training samples</li>
+    <li><strong>Labels:</strong> <code>label_mean</code> / <code>label_std</code> for full velocity; <code>residual_mean</code> / <code>residual_std</code> when residual mode is active</li>
+  </ul>
+
+  <h3>Evaluation Metric</h3>
+  <p>The primary metric is <strong>mean vector error</strong>:</p>
+  <div class="eq">mean_vector_error = mean( ‖ pred_vel − gt_vel ‖₂ )   [m/s]</div>
+  <p>Reported alongside median (robust to outliers), P90, P95, and distance-bucketed breakdowns. Speed error (|‖pred‖ − ‖gt‖|) is also tracked but is secondary — direction accuracy matters as much as magnitude for downstream planning.</p>
+
+  <h3>Repository Structure</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Path</th><th>Contents</th></tr></thead>
+      <tbody>
+        <tr><td><code>src/dataset.py</code></td><td>BEVVelocityDataset — sliding-window dataset with kinematics, noise, Kalman</td></tr>
+        <tr><td><code>src/model.py</code></td><td>TemporalVelocityPredictor — full architecture</td></tr>
+        <tr><td><code>src/kalman.py</code></td><td>Forward KF + RTS backward smoother</td></tr>
+        <tr><td><code>src/box_noise.py</code></td><td>Realistic camera-only 3D detector noise injection</td></tr>
+        <tr><td><code>scripts/save_bev.py</code></td><td>LiDAR → 22-channel BEV, crops, labels</td></tr>
+        <tr><td><code>scripts/train.py</code></td><td>Training loop with AMP, accumulation, resume, compile</td></tr>
+        <tr><td><code>scripts/infer.py</code></td><td>Inference + per-sample metrics + distance breakdown</td></tr>
+        <tr><td><code>configs/train.yaml</code></td><td>All hyperparameters</td></tr>
+        <tr><td><code>outputs/checkpoints/best_model.pt</code></td><td>Best checkpoint — self-contained for inference</td></tr>
+        <tr><td><code>outputs/runs/</code></td><td>Per-run training logs and inference summaries</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

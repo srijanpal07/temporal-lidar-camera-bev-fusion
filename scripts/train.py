@@ -13,9 +13,10 @@ import matplotlib
 matplotlib.use('Agg')  # non-interactive backend — no display needed
 import matplotlib.pyplot as plt
 from torch.utils.data import DataLoader
-from src.dataset import BEVVelocityDataset
-from src.model   import TemporalVelocityPredictor
-from src.kalman  import kalman_velocity
+from src.dataset   import BEVVelocityDataset
+from src.model     import TemporalVelocityPredictor
+from src.kalman    import kalman_velocity
+from src.box_noise import add_camera_detector_noise
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--config',      default='configs/train.yaml')
@@ -193,50 +194,76 @@ else:
     print(f"Label mean (vx, vy): {label_mean.tolist()}")
     print(f"Label std  (vx, vy): {label_std.tolist()}")
 
+    # Compute normalization stats from the actual noisy training distribution.
+    # Reproduces per-sample noise with the same seed+idx as the dataset, then uses
+    # the correct velocity estimator (KF or FD per USE_KALMAN), fixing two prior bugs:
+    #   1. residual stats always called kalman_velocity even when USE_KALMAN=False
+    #   2. stats were computed from clean positions instead of noisy positions
     _kf_scale = BOX_NOISE_PARAMS.get('noise_scale', 1.0) if BOX_NOISE else 0.05
-    if RESIDUAL_VEL:
-        _residuals = []
-        for window in train_dataset.samples:
-            last = window[-1]
-            gt   = np.array(last['velocity_gt'])
-            refs = np.array([f['box_3d']['center_ref'][:2] for f in window], dtype=np.float64)
-            tss  = np.array([f['timestamp'] for f in window])
-            vhat = kalman_velocity(refs, tss, noise_scale=_kf_scale)[-1]
-            _residuals.append(gt - vhat)
-        all_residuals  = torch.tensor(np.array(_residuals), dtype=torch.float32)
-        residual_mean  = all_residuals.mean(0)
-        residual_std   = all_residuals.std(0).clamp(min=1e-6)
-        print(f"Residual mean (vx, vy): {residual_mean.tolist()}")
-        print(f"Residual std  (vx, vy): {residual_std.tolist()}")
-    else:
-        residual_mean = label_mean
-        residual_std  = label_std
+    _rng_seed  = train_dataset.rng_seed
+    _residuals = []
+    _box_rows  = []
+    for idx, window in enumerate(train_dataset.samples):
+        base_list = [f['box_3d']['center_lidar'] + f['box_3d']['dimensions'] + [f['box_3d']['yaw']]
+                     for f in window]
+        base_arr = np.array(base_list, dtype=np.float32)
+        if BOX_NOISE:
+            rng      = (np.random.default_rng([_rng_seed, idx])
+                        if _rng_seed is not None else np.random.default_rng())
+            base_arr = add_camera_detector_noise(base_arr, rng=rng, **BOX_NOISE_PARAMS)
 
-    _kf_scale = BOX_NOISE_PARAMS.get('noise_scale', 1.0) if BOX_NOISE else 0.05
-    train_box_rows = []
-    for window in train_dataset.samples:
         if ADD_KINEMATICS:
-            refs    = np.array([f['box_3d']['center_ref'][:2] for f in window], dtype=np.float64)
-            tss     = np.array([f['timestamp'] for f in window])
-            kf_vels = kalman_velocity(refs, tss, noise_scale=_kf_scale)
+            noisy_refs = np.array([
+                np.array(f['box_3d']['center_ref'][:2])
+                + (base_arr[t, :2] - np.array(f['box_3d']['center_lidar'][:2]))
+                for t, f in enumerate(window)
+            ], dtype=np.float64)
+            tss = np.array([f['timestamp'] for f in window])
+            if USE_KALMAN:
+                vhat_seq = kalman_velocity(noisy_refs, tss, noise_scale=_kf_scale)
+            else:
+                vhat_seq = np.zeros((len(window), 2))
+                for t in range(len(window)):
+                    if t == 0:
+                        if len(window) > 1:
+                            dt = max((tss[1] - tss[0]) / 1e6, 0.1)
+                            vhat_seq[0] = (noisy_refs[1] - noisy_refs[0]) / dt
+                    else:
+                        dt = max((tss[t] - tss[t - 1]) / 1e6, 0.1)
+                        vhat_seq[t] = (noisy_refs[t] - noisy_refs[t - 1]) / dt
+
         for t, frame in enumerate(window):
-            b   = frame['box_3d']
-            row = b['center_lidar'] + b['dimensions'] + [b['yaw']]
+            row = base_arr[t].tolist()
             if ADD_KINEMATICS:
                 if t == 0 and len(window) > 1:
                     dt = max((window[1]['timestamp'] - frame['timestamp']) / 1e6, 0.1)
                 elif t > 0:
-                    dt = max((frame['timestamp'] - window[t-1]['timestamp']) / 1e6, 0.1)
+                    dt = max((frame['timestamp'] - window[t - 1]['timestamp']) / 1e6, 0.1)
                 else:
                     dt = 0.5
-                row += [dt, float(kf_vels[t, 0]), float(kf_vels[t, 1])]
-            train_box_rows.append(row)
-    all_box_params = torch.tensor(np.array(train_box_rows), dtype=torch.float32)
+                row += [dt, float(vhat_seq[t, 0]), float(vhat_seq[t, 1])]
+            _box_rows.append(row)
+
+        if RESIDUAL_VEL:
+            gt = np.array(window[-1]['velocity_gt'])
+            _residuals.append(gt - (vhat_seq[-1] if ADD_KINEMATICS else np.zeros(2)))
+
+    all_box_params = torch.tensor(np.array(_box_rows), dtype=torch.float32)
     box_mean = all_box_params.mean(0)
     box_std  = all_box_params.std(0).clamp(min=1e-6)
     _names = ['x', 'y', 'z', 'l', 'w', 'h', 'yaw'] + (['dt', 'vx_hat', 'vy_hat'] if ADD_KINEMATICS else [])
     print(f"Box  mean {dict(zip(_names, [f'{v:.3f}' for v in box_mean.tolist()]))}")
     print(f"Box  std  {dict(zip(_names, [f'{v:.3f}' for v in box_std.tolist()]))}")
+
+    if RESIDUAL_VEL:
+        all_residuals = torch.tensor(np.array(_residuals), dtype=torch.float32)
+        residual_mean = all_residuals.mean(0)
+        residual_std  = all_residuals.std(0).clamp(min=1e-6)
+        print(f"Residual mean (vx, vy): {residual_mean.tolist()}")
+        print(f"Residual std  (vx, vy): {residual_std.tolist()}")
+    else:
+        residual_mean = label_mean
+        residual_std  = label_std
 
 # --- Model ---
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -299,7 +326,14 @@ train_losses  = []
 val_losses    = []
 
 if _resume_ckpt is not None:
-    model.load_state_dict(_resume_ckpt['model_state'])
+    _state = _resume_ckpt['model_state']
+    # Normalise to plain keys first (strip _orig_mod. if present)
+    if any(k.startswith('_orig_mod.') for k in _state):
+        _state = {k.removeprefix('_orig_mod.'): v for k, v in _state.items()}
+    # Re-add prefix when loading into a torch.compile'd (OptimizedModule) model
+    if hasattr(model, '_orig_mod'):
+        _state = {'_orig_mod.' + k: v for k, v in _state.items()}
+    model.load_state_dict(_state)
     optim.load_state_dict(_resume_ckpt['optim_state'])
     scheduler.load_state_dict(_resume_ckpt['sched_state'])
     start_epoch   = _resume_ckpt['epoch'] + 1
