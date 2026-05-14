@@ -440,6 +440,7 @@ def main():
         "finetune_lr":    LR,
         "finetune_n_train_windows": len(train_samples),
         "finetune_n_val_windows":   len(val_samples),
+        "finetune_val_instances":   sorted(val_insts),
     })
     # Remove optimizer/scheduler state (not needed for inference)
     for drop_key in ("optim_state", "sched_state"):

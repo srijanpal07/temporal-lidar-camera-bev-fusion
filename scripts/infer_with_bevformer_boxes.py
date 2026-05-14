@@ -209,6 +209,18 @@ def main():
     print(f"Model: T={T}  box_dim={BOX_DIM}  residual={RESIDUAL_VEL}  "
           f"kinematics={ADD_KINEMATICS}  device={device}")
 
+    # If this is a fine-tuned checkpoint, restrict evaluation to the held-out
+    # instances that were NOT seen during fine-tuning training.
+    holdout_instances = None
+    if ckpt.get("finetuned") and "finetune_val_instances" in ckpt:
+        holdout_instances = set(ckpt["finetune_val_instances"])
+        print(f"Fine-tuned model: restricting to {len(holdout_instances)} "
+              f"held-out instances (excluded from fine-tuning training).")
+    elif ckpt.get("finetuned"):
+        print("WARNING: fine-tuned checkpoint has no 'finetune_val_instances' key. "
+              "Evaluating on all instances — results may be inflated by leakage. "
+              "Re-run finetune_bevformer.py to regenerate the checkpoint.")
+
     token_to_meta = build_token_to_meta(META_PATH)
 
     with open(args.bevformer_boxes) as f:
@@ -240,6 +252,8 @@ def main():
 
     with torch.no_grad():
         for (scene, inst_tok), frames in sorted(groups.items()):
+            if holdout_instances is not None and inst_tok not in holdout_instances:
+                continue
             for i in range(len(frames) - T + 1):
                 window = frames[i:i + T]
 
@@ -387,7 +401,8 @@ def main():
     bev_errs = np.array([r["bevformer_error"] for r in results])
 
     lines = []
-    lines.append(f"Evaluated {len(results)} windows across {len(groups)} instances")
+    evaluated_instances = len({r["instance_token"] for r in results})
+    lines.append(f"Evaluated {len(results)} windows across {evaluated_instances} instances")
     lines.append("")
     lines.append("Our model (BEVFormer boxes + LiDAR BEV input):")
     lines.append(f"  Mean:   {our_errs.mean():.4f} m/s")

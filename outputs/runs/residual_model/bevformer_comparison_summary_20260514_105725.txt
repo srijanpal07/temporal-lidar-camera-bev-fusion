@@ -1,0 +1,21 @@
+Evaluated 89 windows across 53 instances
+
+Our model (BEVFormer boxes + LiDAR BEV input):
+  Mean:   1.4824 m/s
+  Median: 1.2511 m/s
+  P90:    2.5976 m/s
+  P95:    3.3533 m/s
+
+BEVFormer velocity (no LiDAR, camera-only):
+  Mean:   3.1890 m/s
+  Median: 2.0107 m/s
+  P90:    9.4810 m/s
+  P95:    12.3197 m/s
+
+Our model vs BEVFormer: +1.7066 m/s  (53.5% better)
+Mean latency: 10.1 ms/sample
+
+Error by distance bucket:
+    0- 20m  n=  48  our: mean=1.272 median=1.090  bev: mean=1.525 median=1.551
+   20- 40m  n=  32  our: mean=1.632 median=1.481  bev: mean=6.094 median=4.298
+   40- 60m  n=   9  our: mean=2.073 median=1.885  bev: mean=1.737 median=1.769

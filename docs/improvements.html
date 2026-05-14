@@ -1160,6 +1160,12 @@
             (<code>vx, vy</code> from tensor columns 7–8) fills the kinematic estimate
             slot (<em>vhat</em>). Residual decode:
             <code>pred = model_residual + BEVFormer_vel_at_last_frame</code>.
+            <strong>Crop extraction uses GT position:</strong> BEV crops are extracted
+            at the GT vehicle pixel position and rotated by GT yaw (from LiDAR metadata),
+            not BEVFormer's predicted center/heading. This is intentional — it models
+            deployment alongside a LiDAR-based localizer that provides accurate position
+            while the camera detector provides box geometry and velocity — but it means
+            BEVFormer's positional error does not propagate into the crop encoder.
             Accepts <code>--output</code> to save per-threshold JSON results and
             <code>--checkpoint</code> to specify the model checkpoint directly.
             Used checkpoint: <code>outputs/runs/residual_model/models/best_model.pt</code>
@@ -1246,9 +1252,9 @@
           </td>
           <td>
             The pretrained model (GT+synthetic-noise) was 41.9% worse than BEVFormer's
-            own velocity head without adaptation. Fine-tuning on 337 matched windows
-            closes this gap: on 5 held-out instances the fine-tuned model is
-            <strong>25.5% better than BEVFormer at the 2m threshold</strong> (53.5% at 5m).
+            own velocity head without adaptation. Fine-tuning on matched BEVFormer windows
+            reduces this domain gap in the checked-in aggregate exports, but this is a
+            matched-window diagnostic rather than a broad BEVFormer benchmark claim.
             LiDAR encoders are frozen — only the box encoder, temporal model, and
             prediction head update, so fine-tuning takes ~5 min per epoch.
           </td>
@@ -1271,7 +1277,7 @@
             26 instances → 21 train / 5 val, 337 train windows / 89 val windows.
             Froze 1,304,038 / 4,028,966 params (32.4%). Early stopping at epoch 26
             (best epoch 16, val_loss 0.076). Saved to
-            <code>outputs/runs/residual_model/models/best_model_finetuned.pt</code>.<br><br>
+            <code>outputs/checkpoints/best_model_finetuned.pt</code>.<br><br>
             <strong>Results — held-out instances only (fair evaluation):</strong>
             <table style="margin-top:0.6rem;font-size:0.8rem;width:100%;border-collapse:collapse">
               <thead>
@@ -1315,8 +1321,12 @@
             <strong>Caveats:</strong> 2m held-out set is small (46 windows, 5 instances) —
             wide confidence interval. Both fine-tuning and evaluation use the nuScenes val
             split (BEVFormer was only run on val); no independent test set exists.
-            Instance-level split prevents direct leakage. The 5m result (89 windows) is
-            the most reliable fair estimate.<br><br>
+            Instance-level split prevents direct leakage. Windows are produced with stride 1
+            over T=4 frames (75% overlap), so effective independent sample count is roughly
+            89/4 ≈ 22 at 5m. Two of the 5 held-out instances contribute 37 and 28 windows
+            respectively (73% of total). The 5m result (89 windows) is the most reliable
+            fair estimate; interpret all numbers as a diagnostic for LiDAR-assisted
+            refinement, not a general benchmark claim.<br><br>
             <strong>Output files:</strong>
             <code>outputs/results/bevformer_comparison_ft.json</code>,
             <code>bevformer_comparison_ft_5m.json</code>,

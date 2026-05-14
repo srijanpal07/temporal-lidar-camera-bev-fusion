@@ -433,7 +433,7 @@ conda run -n bevformer python3 scripts/infer_with_bevformer_boxes.py \
 # Fine-tuned model
 conda run -n bevformer python3 scripts/infer_with_bevformer_boxes.py \
     --bevformer-boxes outputs/results/bevformer_instance_boxes.json \
-    --checkpoint outputs/runs/residual_model/models/best_model_finetuned.pt \
+    --checkpoint outputs/checkpoints/best_model_finetuned.pt \
     --output outputs/results/bevformer_comparison_ft.json
 ```
 
@@ -488,4 +488,4 @@ Key config options (`configs/finetune_bevformer.yaml`):
 | 5m | 89 | 1.48 m/s | 3.19 m/s | +53.5% |
 | 10m | 130 | 1.61 m/s | 3.80 m/s | +57.7% |
 
-Fine-tuned checkpoint saved to `outputs/runs/residual_model/models/best_model_finetuned.pt`.
+Fine-tuned checkpoint saved to `outputs/checkpoints/best_model_finetuned.pt`. Interpret as a diagnostic for LiDAR-assisted refinement — effective independent sample count is ~22 (75% window overlap) across 5 instances.

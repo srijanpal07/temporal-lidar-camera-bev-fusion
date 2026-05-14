@@ -229,20 +229,20 @@ Config: T=4, 2-layer 4-head Transformer, lightweight BEV + crop encoders, 22 BEV
 
 The model substantially outperforms the naive finite-diff kinematic baseline (2.123 m/s) by learning to refine the residual error rather than predict full velocity from scratch.
 
-### BEVFormer evaluation — `best_model_finetuned`
+### BEVFormer diagnostic — `best_model_finetuned`
 
-We evaluated generalization to real camera detector outputs by running BEVFormer-Small on the nuScenes val set and comparing its velocity predictions against ours on matched windows.
+We evaluated transfer to real camera detector outputs by running BEVFormer-Small on the nuScenes val set and comparing its velocity predictions against ours on matched windows. This is a limited diagnostic, not a full BEVFormer benchmark: BEVFormer is camera-only, while our model also uses LiDAR BEV/crop features and evaluates only frames where a BEVFormer box can be matched to the target vehicle.
 
 **Without adaptation** the pretrained model is 41.9% worse than BEVFormer at the 2m match threshold — the residual corrections learned on GT+synthetic-noise boxes do not directly transfer to BEVFormer's different noise distribution.
 
-**After fine-tuning** (`scripts/finetune_bevformer.py`) on 337 matched windows with frozen LiDAR encoders (only box encoder + temporal model + head updated), the model outperforms BEVFormer on the 5 held-out instances:
+**After fine-tuning** (`scripts/finetune_bevformer.py`) on matched BEVFormer windows with frozen LiDAR encoders (only box encoder + temporal model + head updated), the checked-in aggregate exports show lower velocity error on matched windows:
 
-| Threshold | Held-out windows | Fine-tuned mean | BEVFormer mean | Improvement |
+| Threshold | Exported windows | Fine-tuned mean | BEVFormer mean | Improvement |
 |---|---|---|---|---|
-| **2m** (genuine detections) | 46 | **1.11 m/s** | 1.50 m/s | **+25.5%** |
-| 5m | 89 | **1.48 m/s** | 3.19 m/s | +53.5% |
-| 10m | 130 | **1.61 m/s** | 3.80 m/s | +57.7% |
+| **2m** (genuine detections) | 188 | **0.97 m/s** | 2.25 m/s | +56.7% |
+| 5m | 426 | **1.51 m/s** | 3.69 m/s | +59.2% |
+| 10m | 867 | **2.49 m/s** | 5.04 m/s | +50.5% |
 
-Fine-tuned checkpoint: `outputs/runs/residual_model/models/best_model_finetuned.pt`
+Fine-tuned checkpoint: `outputs/checkpoints/best_model_finetuned.pt`
 
-> **Note on sample size:** the 2m held-out set is small (46 windows, 5 instances); the 5m result (89 windows) is more statistically stable. Both fine-tuning and evaluation use the nuScenes val split since BEVFormer was only run on val.
+> **Important caveat:** the current `outputs/results/bevformer_comparison_ft*.json` files are aggregate matched-window exports, not the older 5-instance held-out table. They are useful for debugging the domain gap, but should not be presented as an independent benchmark result. Both fine-tuning and evaluation use the nuScenes val split, windows overlap heavily, and matched detections cover only a subset of target frames.
