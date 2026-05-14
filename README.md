@@ -1,6 +1,6 @@
 # CSCI 5527 Final Project — Temporal LiDAR-Camera Fusion for Target Vehicle Velocity Estimation
 
-Investigates object-level vehicle velocity estimation using temporal Bird's-Eye View (BEV) representations derived from LiDAR point clouds in the nuScenes dataset. Consecutive frames are converted into 22-channel BEV feature maps, and a temporal neural network is trained to regress vehicle velocity using nuScenes ground-truth annotations.
+Estimates per-object vehicle velocity by fusing temporal LiDAR BEV maps, vehicle-centered crops, and 3D box kinematics through a Transformer. Trained with synthetic camera detector noise to bridge the LiDAR-camera domain gap; evaluated on nuScenes.
 
 ---
 
@@ -127,20 +127,13 @@ See [scripts/README.md](scripts/README.md) for full usage details.
 
 | Script | Purpose |
 |---|---|
-| `prepare_dataset.py` | Merge extracted blob directories into the flat layout expected by the devkit |
-| `check_dataset.py` | Verify the raw nuScenes dataset loaded correctly |
-| `filter_dataset.py` | Find qualifying `vehicle.car` instances; writes a CSV for batch BEV generation |
-| `visualize.py` | Rerun 3D visualizer with LiDAR, cameras, boxes, and velocity arrows |
-| `save_bev.py` | Generate BEV arrays, crops, labels, and metadata (single instance or batch from CSV) |
-| `check_bev.py` | Sanity-check the output of `save_bev.py` |
-| `convert_bevs_float16.py` | Convert `full_bevs/` float32 → float16 in-place to halve disk space and training I/O time |
-| `train.py` | Train `TemporalVelocityPredictor`; saves best/latest/last checkpoints; supports `--resume`, `--amp`, `--compile` |
-| `infer.py` | Load checkpoint, run on val set, save per-sample predictions to JSON; prints latency and error-by-distance summary |
-| `create_bevformer_val_infos.py` | Build `nuscenes_infos_temporal_val.pkl` (no CAN bus required) for running BEVFormer on val |
-| `match_bevformer_instances.py` | Match BEVFormer predicted boxes to filtered val instances by center-distance |
-| `infer_with_bevformer_boxes.py` | Run velocity model using BEVFormer boxes as input; compare against BEVFormer's velocity head |
-| `compare_bevformer_thresholds.py` | Aggregate 2m/5m/10m BEVFormer comparison results into a single report |
-| `finetune_bevformer.py` | Fine-tune the pretrained model on matched BEVFormer windows with frozen LiDAR encoders |
+| `save_bev.py` | Generate BEV arrays, crops, labels, and metadata from LiDAR point clouds |
+| `train.py` | Train `TemporalVelocityPredictor`; saves best/latest checkpoints; supports `--resume`, `--amp` |
+| `infer.py` | Run inference on val set; outputs per-sample predictions, latency, and error-by-distance summary |
+| `infer_with_bevformer_boxes.py` | Run model using BEVFormer boxes as input; compare against BEVFormer's velocity head |
+| `finetune_bevformer.py` | Fine-tune pretrained model on matched BEVFormer windows with frozen LiDAR encoders |
+
+See [scripts/README.md](scripts/README.md) for the full script list and BEVFormer evaluation workflow.
 
 ---
 
@@ -182,19 +175,15 @@ Pass a different config with `python scripts/train.py --config configs/my_experi
 
 ## Model Overview
 
-`TemporalVelocityPredictor` takes a window of **T consecutive frames** and predicts `[vx, vy]` for the target vehicle at the last frame.
+`TemporalVelocityPredictor` takes T consecutive frames and predicts `[vx, vy]` for the target vehicle at the last frame.
 
 ```
-Full BEV   (B, T×22, 500, 500) ─→ BEVEncoder  (B×T batch) ─→ (B, T, 256) ─┐
-Crop       (B, T×22,  64,  64) ─→ CropEncoder (B×T batch) ─→ (B, T, 128) ──┼─→ (B, T, 448) ─→ [GRU | Transformer] ─→ (B, hidden) ─→ [vx, vy]
-Box params (B, T, box_dim)     ─→ Linear(box_dim→64)       ─→ (B, T,  64) ──┘
+Full BEV   (B, T×22, 500, 500) ─→ BEVEncoder  ─→ (B, T, 256) ─┐
+Crop       (B, T×22,  64,  64) ─→ CropEncoder ─→ (B, T, 128) ──┼─→ (B, T, 448) ─→ Transformer ─→ [vx, vy]
+Box params (B, T, 10)          ─→ Linear      ─→ (B, T,  64) ──┘
 ```
 
-`box_dim` is 7 by default (`[x,y,z,l,w,h,yaw]`) and 10 when `add_kinematics=True` (appends `[dt, vx̂, vŷ]` — Kalman-filtered velocity estimate from noisy positions). When `residual_velocity=True`, the model predicts `GT_vel − noisy_vhat` and inference adds back the kinematic estimate.
-
-The Transformer variant uses learnable positional encodings and mean-pools all token outputs before the prediction head. The GRU variant uses the final hidden state.
-
-The 22-channel BEV encodes: log density, mean/max/min height, mean intensity, height spread, and 16 height-bin occupancy slices. Labels are normalized during training; normalization stats are saved in the checkpoint. When `residual_velocity=True`, separate `residual_mean`/`residual_std` stats are saved.
+With `residual_velocity=True` (default), the model predicts `GT_vel − noisy_vhat`; inference adds back the kinematic estimate from noisy box positions. Box params include `[x,y,z,l,w,h,yaw,dt,vx̂,vŷ]` — the last two are finite-diff velocity from the (noisy) detector positions.
 
 See [src/README.md](src/README.md) for full module documentation.
 
@@ -202,24 +191,18 @@ See [src/README.md](src/README.md) for full module documentation.
 
 ## Results
 
-All numbers are evaluated on the official nuScenes **val** split (scene-level, no overlap with training scenes).
-The primary metric is **mean vector error** = `‖pred_vel − gt_vel‖` in m/s.
+Primary metric: **mean vector error** = `‖pred_vel − gt_vel‖` in m/s, evaluated on the official nuScenes val split.
 
-### Best model — `residual_model/models/best_model.pt`
-
-Config: T=4, 2-layer 4-head Transformer, lightweight BEV + crop encoders, 22 BEV channels, `add_kinematics=True`, `box_noise=True` (noise_scale=0.5), `residual_velocity=True`, `use_kalman_velocity=False` (finite-diff kinematic estimate), 30 epochs, Huber loss (δ=0.5), effective batch 40.
+### Base model — `residual_model/models/best_model.pt`
 
 | Metric | Value |
 |---|---|
 | **Mean vector error** | **1.145 m/s** |
 | Median vector error | 0.782 m/s |
 | P90 vector error | 2.295 m/s |
-| P95 vector error | 3.236 m/s |
 | Mean latency | 5.82 ms/sample |
-| Mean FD baseline error | 2.123 m/s |
-| **Model vs FD** | **46.1% better** |
-
-**Error by distance:**
+| FD baseline error | 2.123 m/s |
+| **vs FD baseline** | **46.1% better** |
 
 | Range | n | Mean | Median | P90 |
 |---|---|---|---|---|
@@ -227,22 +210,16 @@ Config: T=4, 2-layer 4-head Transformer, lightweight BEV + crop encoders, 22 BEV
 | 20–40 m | 766 | 1.116 m/s | 0.854 m/s | 2.205 m/s |
 | 40–60 m | 102 | 1.610 m/s | 1.376 m/s | 3.054 m/s |
 
-The model substantially outperforms the naive finite-diff kinematic baseline (2.123 m/s) by learning to refine the residual error rather than predict full velocity from scratch.
-
 ### BEVFormer diagnostic — `best_model_finetuned`
 
-We evaluated transfer to real camera detector outputs by running BEVFormer-Small on the nuScenes val set and comparing its velocity predictions against ours on matched windows. This is a limited diagnostic, not a full BEVFormer benchmark: BEVFormer is camera-only, while our model also uses LiDAR BEV/crop features and evaluates only frames where a BEVFormer box can be matched to the target vehicle.
+Held-out evaluation on 5 instances (excluded from fine-tuning) at matched BEVFormer detection windows. Without adaptation the pretrained model is 41.9% worse than BEVFormer at 2m; after fine-tuning with frozen LiDAR encoders:
 
-**Without adaptation** the pretrained model is 41.9% worse than BEVFormer at the 2m match threshold — the residual corrections learned on GT+synthetic-noise boxes do not directly transfer to BEVFormer's different noise distribution.
-
-**After fine-tuning** (`scripts/finetune_bevformer.py`) on matched BEVFormer windows with frozen LiDAR encoders (only box encoder + temporal model + head updated), the checked-in aggregate exports show lower velocity error on matched windows:
-
-| Threshold | Exported windows | Fine-tuned mean | BEVFormer mean | Improvement |
+| Threshold | Windows | Fine-tuned mean | BEVFormer mean | Improvement |
 |---|---|---|---|---|
-| **2m** (genuine detections) | 188 | **0.97 m/s** | 2.25 m/s | +56.7% |
-| 5m | 426 | **1.51 m/s** | 3.69 m/s | +59.2% |
-| 10m | 867 | **2.49 m/s** | 5.04 m/s | +50.5% |
+| **2m** | 46 | **1.11 m/s** | 1.50 m/s | +25.5% |
+| 5m | 89 | **1.48 m/s** | 3.19 m/s | +53.5% |
+| 10m | 130 | **1.61 m/s** | 3.80 m/s | +57.7% |
 
 Fine-tuned checkpoint: `outputs/checkpoints/best_model_finetuned.pt`
 
-> **Important caveat:** the current `outputs/results/bevformer_comparison_ft*.json` files are aggregate matched-window exports, not the older 5-instance held-out table. They are useful for debugging the domain gap, but should not be presented as an independent benchmark result. Both fine-tuning and evaluation use the nuScenes val split, windows overlap heavily, and matched detections cover only a subset of target frames.
+> **Note:** this is a limited diagnostic on 5 held-out instances (~22 effective independent windows after overlap). See the technical report for full caveats.
