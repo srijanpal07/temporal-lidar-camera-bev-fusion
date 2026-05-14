@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CSCI 5527 Final Project — Technical Report</title>
+<title>Temporal LiDAR-Camera Fusion for Target Vehicle Velocity Estimation — CSCI 5527</title>
 <style>
   :root {
     --accent:       #2563eb;
@@ -170,6 +170,16 @@
     margin: 18px 0 8px;
   }
   p { margin-bottom: 12px; }
+
+  /* ── Figures ── */
+  .fig { margin: 22px 0 28px; text-align: center; }
+  .fig img { max-width: 100%; border-radius: 6px; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,.07); }
+  .fig figcaption { margin-top: 8px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+
+  /* ── References ── */
+  .ref-list { padding-left: 20px; }
+  .ref-list li { font-size: 13.5px; line-height: 1.7; margin-bottom: 10px; color: var(--text); }
+  .ref-list li em { font-style: italic; }
 
   /* ── Tables ── */
   .table-wrap { overflow-x: auto; margin: 14px 0 22px; border-radius: 8px; border: 1px solid var(--border); }
@@ -389,6 +399,7 @@
   <a href="#mot-problem" class="sub">The problem</a>
   <a href="#mot-gap" class="sub">Gaps in current methods</a>
   <a href="#mot-approach" class="sub">Our approach</a>
+  <a href="#mot-related" class="sub">Related work</a>
   <div class="nav-divider"></div>
   <a href="#dataset" class="sec">2. Dataset &amp; Filtering</a>
   <a href="#ds-nuscenes" class="sub">nuScenes</a>
@@ -430,6 +441,8 @@
   <div class="nav-divider"></div>
   <a href="#limits" class="sec">9. Limitations</a>
   <a href="#impl" class="sec">10. Implementation Notes</a>
+  <div class="nav-divider"></div>
+  <a href="#references" class="sec">References</a>
 </nav>
 
 <!-- ════════════════ MAIN ════════════════ -->
@@ -438,7 +451,7 @@
 <!-- ── Hero ── -->
 <div class="hero">
   <div class="hero-tag">CSCI 5527 — Deep Learning &nbsp;·&nbsp; University of Minnesota &nbsp;·&nbsp; Spring 2026</div>
-  <h1>Estimating Vehicle Velocity from<br>Temporal LiDAR BEV Representations</h1>
+  <h1>Temporal LiDAR-Camera Fusion for<br>Target Vehicle Velocity Estimation</h1>
   <div class="subtitle">Fusing LiDAR bird's-eye view context, vehicle-centered crops, and 3D bounding box kinematics across T consecutive frames with a Transformer temporal model to outperform naive velocity baselines on nuScenes.</div>
   <div class="hero-stats">
     <div class="hero-stat">
@@ -544,6 +557,17 @@
   </div>
 
   <p>The result is a <strong>small, fast, detector-agnostic</strong> velocity refinement module (≈4.5M parameters, 5.82 ms/sample) that could be integrated into a LiDAR-equipped perception stack alongside a 3D detector, and delivers 46% lower velocity error than the standard finite-difference baseline under our validation protocol.</p>
+
+  <h3 id="mot-related">Related Work</h3>
+  <p>
+    This work builds on several lines of prior research.
+    Our experiments use the <strong>nuScenes</strong> dataset [<a href="#ref1">1</a>], a large-scale multi-modal autonomous driving benchmark that provides synchronized LiDAR, 6-camera surround video, and per-keyframe 3D bounding-box annotations with ground-truth velocity labels, making it well-suited for supervising and evaluating velocity estimators.
+    For LiDAR BEV encoding, <strong>PointPillars</strong> [<a href="#ref4">4</a>] introduced the idea of projecting point clouds into vertical pillars on a birds-eye-view grid and processing them with a standard 2D CNN, a design philosophy our per-channel BEV encoding follows.
+    On the detection side, <strong>CenterPoint</strong> [<a href="#ref3">3</a>] extends LiDAR pillar features with a center-point detection head and a separate velocity regression branch — the closest end-to-end LiDAR alternative to our approach, and the reference for the "LiDAR end-to-end" row in our motivation table.
+    For the temporal aggregation step, our model adopts the standard Transformer encoder from <strong>Attention Is All You Need</strong> [<a href="#ref6">6</a>], using multi-head self-attention over the 4-frame sequence to capture acceleration trends and suppress per-frame outliers.
+    The camera-only baseline in our diagnostic evaluation is <strong>BEVFormer</strong> [<a href="#ref2">2</a>], which uses deformable attention on multi-camera image features and maintains a spatial BEV query grid across time; its velocity head is the prediction we compare against after fine-tuning on matched windows.
+    Our synthetic noise model in §5 is calibrated to real monocular/multi-camera detectors: specifically <strong>FCOS3D</strong> [<a href="#ref7">7</a>], a single-camera FCOS-based 3D detector, and <strong>DETR3D</strong> [<a href="#ref5">5</a>], a query-based multi-camera detector; the depth, lateral, and yaw error distributions in <code>box_noise.py</code> are tuned to match reported error statistics from these systems on nuScenes.
+  </p>
 </section>
 
 <!-- ════════════════════════════════════ -->
@@ -978,6 +1002,11 @@ model:
   </div>
 
   <p>Each checkpoint is fully self-contained: it stores model weights, optimizer and scheduler state, epoch number, loss history, and all normalization statistics (label_mean/std, residual_mean/std, box_mean/std). Inference via <code>scripts/infer.py</code> requires only the checkpoint — no config file needed.</p>
+
+  <figure class="fig">
+    <img src="assets/loss_curve.png" alt="Training and validation loss curve over 30 epochs">
+    <figcaption><strong>Figure 1.</strong> Training and validation Huber loss over 30 epochs. Val loss plateaus around epoch 20 while train loss continues to decrease slightly, indicating mild overfitting. Best checkpoint saved at the lowest val loss.</figcaption>
+  </figure>
 </section>
 
 <!-- ════════════════════════════════════ -->
@@ -1073,6 +1102,11 @@ model:
     <strong>Interpretation: mean vs. median</strong>
     The median error of 0.782 m/s means <em>more than half of all predictions</em> are within ~0.8 m/s of ground truth. For autonomous driving at typical urban speeds (20–50 km/h ≈ 5.5–14 m/s), a 0.8 m/s error is approximately 5–15% relative error, which is promising for downstream planning but not by itself a safety guarantee. The long tail (P90 &gt; 2 m/s) represents genuinely difficult cases where further work is needed.
   </div>
+
+  <figure class="fig">
+    <img src="assets/velocity_curves_normal.png" alt="Predicted vs ground-truth velocity curves for representative val instances">
+    <figcaption><strong>Figure 2.</strong> Predicted vs. ground-truth velocity magnitude curves for representative validation instances (GT+synthetic-noise boxes). The model tracks speed changes closely at 0–40 m; error is larger for fast vehicles at range (40–60 m) where LiDAR point density drops.</figcaption>
+  </figure>
 
   <h3 id="res-bevformer">Diagnostic Against Real Camera Detector Outputs — BEVFormer</h3>
 
@@ -1203,6 +1237,11 @@ model:
     <strong>Note on sample size and window independence</strong>
     The current fine-tuned result artifacts are aggregate exports, not a clean held-out-only benchmark table. Both fine-tuning and evaluation use the nuScenes val split since BEVFormer was only run on val; there is no independent test set. Windows are produced with a stride of 1 over T=4 frames, so consecutive windows share T−1=3 frames (75% overlap), reducing the effective independent sample count. A publication-quality claim should regenerate held-out-only outputs, report per-instance metrics, and include uncertainty intervals.
   </div>
+
+  <figure class="fig">
+    <img src="assets/velocity_curves_bevformer.png" alt="Predicted vs ground-truth velocity curves using BEVFormer boxes as input">
+    <figcaption><strong>Figure 3.</strong> Predicted vs. ground-truth velocity curves using BEVFormer-predicted boxes as input (fine-tuned model, held-out instances). The model corrects BEVFormer's velocity estimates, particularly in the 20–40 m range where camera-based velocity estimation degrades.</figcaption>
+  </figure>
 </section>
 
 <!-- ════════════════════════════════════ -->
@@ -1346,6 +1385,22 @@ model:
       </tbody>
     </table>
   </div>
+</section>
+
+<!-- ════════════════════════════════════ -->
+<!-- REFERENCES -->
+<!-- ════════════════════════════════════ -->
+<section id="references">
+  <h2>References</h2>
+  <ol class="ref-list">
+    <li id="ref1">H. Caesar, V. Bankiti, A. H. Lang, S. Vora, V. E. Liong, Q. Xu, A. Krishnan, Y. Pan, G. Baldan, and O. Beijbom. <em>nuScenes: A multimodal dataset for autonomous driving.</em> In <em>Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)</em>, 2020.</li>
+    <li id="ref2">Z. Li, W. Wang, H. Li, E. Xie, C. Sima, T. Lu, Y. Qiao, and J. Dai. <em>BEVFormer: Learning Bird's-Eye-View Representation from Multi-Camera Images via Spatiotemporal Transformers.</em> In <em>European Conference on Computer Vision (ECCV)</em>, 2022.</li>
+    <li id="ref3">T. Yin, X. Zhou, and P. Krähenbühl. <em>Center-based 3D Object Detection and Tracking.</em> In <em>Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)</em>, 2021.</li>
+    <li id="ref4">A. H. Lang, S. Vora, H. Caesar, L. Zhou, J. Yang, and O. Beijbom. <em>PointPillars: Fast Encoders for Object Detection from Point Clouds.</em> In <em>Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)</em>, 2019.</li>
+    <li id="ref5">Y. Wang, V. Guizilini, T. Zhang, Y. Wang, H. Zhao, and J. Solomon. <em>DETR3D: 3D Object Detection from Multi-view Images via 3D-to-2D Queries.</em> In <em>Conference on Robot Learning (CoRL)</em>, 2022.</li>
+    <li id="ref6">A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez, Ł. Kaiser, and I. Polosukhin. <em>Attention Is All You Need.</em> In <em>Advances in Neural Information Processing Systems (NeurIPS)</em>, 2017.</li>
+    <li id="ref7">T. Wang, X. Zhu, J. Pang, and D. Lin. <em>FCOS3D: Fully Convolutional One-Stage Monocular 3D Object Detection.</em> In <em>Proceedings of the IEEE/CVF International Conference on Computer Vision Workshops (ICCVW)</em>, 2021.</li>
+  </ol>
 </section>
 
 </main>

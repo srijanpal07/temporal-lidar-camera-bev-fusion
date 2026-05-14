@@ -1,4 +1,4 @@
-# CSCI 5527 Final Project — Estimating Vehicle Velocity from Temporal Multi-Camera BEV Representations
+# CSCI 5527 Final Project — Temporal LiDAR-Camera Fusion for Target Vehicle Velocity Estimation
 
 Investigates object-level vehicle velocity estimation using temporal Bird's-Eye View (BEV) representations derived from LiDAR point clouds in the nuScenes dataset. Consecutive frames are converted into 22-channel BEV feature maps, and a temporal neural network is trained to regress vehicle velocity using nuScenes ground-truth annotations.
 
