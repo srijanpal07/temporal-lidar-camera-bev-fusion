@@ -7,7 +7,7 @@ datasets/bev_data/
 outputs/checkpoints/
 outputs/results/
 outputs/runs/residual_model_before_bug_fix/
-outputs/runs/residual_model/models/
+outputs/runs/residual_model/models/last_model.pth
 outputs/runs/residual_model/logs/
 outputs/distance/
 outputs/projection_checks/

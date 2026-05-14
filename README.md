@@ -220,6 +220,6 @@ Held-out evaluation on 5 instances (excluded from fine-tuning) at matched BEVFor
 | 5m | 89 | **1.48 m/s** | 3.19 m/s | +53.5% |
 | 10m | 130 | **1.61 m/s** | 3.80 m/s | +57.7% |
 
-Fine-tuned checkpoint: `outputs/checkpoints/best_model_finetuned.pt`
+Fine-tuned checkpoint: `residual_model/models/best_model_finetuned.pt`
 
 > **Note:** this is a limited diagnostic on 5 held-out instances (~22 effective independent windows after overlap). See the technical report for full caveats.
