@@ -5,7 +5,9 @@ datasets/bev_data_baseline/
 datasets/bev_data/
 outputs/checkpoints/
 outputs/results/
-outputs/runs/
+outputs/runs/residual_model_before_bug_fix/
+outputs/runs/residual_model/models/
+outputs/runs/residual_model/logs/
 outputs/distance/
 __pycache__/
 *.pyc
@@ -15,4 +17,5 @@ outputs/checkpoints/
 outputs/distance/
 outputs/projection_checks/
 detr3d/
+bevformer/
 mmdetection3d/

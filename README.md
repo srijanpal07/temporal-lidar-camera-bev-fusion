@@ -11,11 +11,13 @@ csci5527_final_project/
 ├── datasets/          # Raw nuScenes data + generated BEV training data  → datasets/README.md
 ├── src/               # Model, dataset, Kalman filter, box noise modules  → src/README.md
 ├── scripts/           # Data pipeline + training + inference scripts      → scripts/README.md
-├── configs/           # Training hyperparameters (train.yaml)
+├── configs/           # Training hyperparameters (train.yaml, finetune_bevformer.yaml)
 ├── outputs/           # Checkpoints, predictions, plots, training logs
+│   └── runs/          # Named experiment runs (residual_model/models/, …)
 ├── docs/              # Design notes, improvements log, and technical report
 ├── requirements.txt
-└── setup.sh           # One-shot setup: installs deps + auto-downloads nuScenes Mini
+├── setup.sh              # One-shot setup: installs deps + auto-downloads nuScenes Mini
+└── setup_bevformer.sh    # One-shot setup: creates 'bevformer' conda env for BEVFormer evaluation
 ```
 
 ---
@@ -46,6 +48,20 @@ manual download instructions.
 ```bash
 bash setup.sh
 ```
+
+### 2c. BEVFormer evaluation environment (optional)
+
+To reproduce the BEVFormer comparison and fine-tuning results, a separate `bevformer` conda environment
+is required (Python 3.8, PyTorch 1.10.1, CUDA 11.3, mmdet3d 0.17.1). `setup_bevformer.sh` creates
+it, installs all pinned dependencies, downloads the BEVFormer-Small checkpoint, and creates the
+necessary nuScenes data symlink.
+
+```bash
+bash setup_bevformer.sh
+```
+
+Requires CUDA 11.3 toolkit and `wget`. See [scripts/README.md](scripts/README.md) for the full
+BEVFormer evaluation workflow.
 
 ---
 
@@ -120,6 +136,11 @@ See [scripts/README.md](scripts/README.md) for full usage details.
 | `convert_bevs_float16.py` | Convert `full_bevs/` float32 → float16 in-place to halve disk space and training I/O time |
 | `train.py` | Train `TemporalVelocityPredictor`; saves best/latest/last checkpoints; supports `--resume`, `--amp`, `--compile` |
 | `infer.py` | Load checkpoint, run on val set, save per-sample predictions to JSON; prints latency and error-by-distance summary |
+| `create_bevformer_val_infos.py` | Build `nuscenes_infos_temporal_val.pkl` (no CAN bus required) for running BEVFormer on val |
+| `match_bevformer_instances.py` | Match BEVFormer predicted boxes to filtered val instances by center-distance |
+| `infer_with_bevformer_boxes.py` | Run velocity model using BEVFormer boxes as input; compare against BEVFormer's velocity head |
+| `compare_bevformer_thresholds.py` | Aggregate 2m/5m/10m BEVFormer comparison results into a single report |
+| `finetune_bevformer.py` | Fine-tune the pretrained model on matched BEVFormer windows with frozen LiDAR encoders |
 
 ---
 
@@ -184,7 +205,7 @@ See [src/README.md](src/README.md) for full module documentation.
 All numbers are evaluated on the official nuScenes **val** split (scene-level, no overlap with training scenes).
 The primary metric is **mean vector error** = `‖pred_vel − gt_vel‖` in m/s.
 
-### Best model — `residual_model_after_bug_fix`
+### Best model — `residual_model/models/best_model.pt`
 
 Config: T=4, 2-layer 4-head Transformer, lightweight BEV + crop encoders, 22 BEV channels, `add_kinematics=True`, `box_noise=True` (noise_scale=0.5), `residual_velocity=True`, `use_kalman_velocity=False` (finite-diff kinematic estimate), 30 epochs, Huber loss (δ=0.5), effective batch 40.
 
@@ -208,6 +229,20 @@ Config: T=4, 2-layer 4-head Transformer, lightweight BEV + crop encoders, 22 BEV
 
 The model substantially outperforms the naive finite-diff kinematic baseline (2.123 m/s) by learning to refine the residual error rather than predict full velocity from scratch.
 
-### Work in progress — `residual_model_plus_kf`
+### BEVFormer evaluation — `best_model_finetuned`
 
-The next experiment replaces the finite-diff kinematic estimate with the **Kalman filter + RTS smoother** (`use_kalman_velocity=True`). The Kalman filter gives a better `vhat` by using all T noisy positions jointly with matched anisotropic measurement noise, which should tighten the residual distribution the model needs to predict. Results pending — run in progress.
+We evaluated generalization to real camera detector outputs by running BEVFormer-Small on the nuScenes val set and comparing its velocity predictions against ours on matched windows.
+
+**Without adaptation** the pretrained model is 41.9% worse than BEVFormer at the 2m match threshold — the residual corrections learned on GT+synthetic-noise boxes do not directly transfer to BEVFormer's different noise distribution.
+
+**After fine-tuning** (`scripts/finetune_bevformer.py`) on 337 matched windows with frozen LiDAR encoders (only box encoder + temporal model + head updated), the model outperforms BEVFormer on the 5 held-out instances:
+
+| Threshold | Held-out windows | Fine-tuned mean | BEVFormer mean | Improvement |
+|---|---|---|---|---|
+| **2m** (genuine detections) | 46 | **1.11 m/s** | 1.50 m/s | **+25.5%** |
+| 5m | 89 | **1.48 m/s** | 3.19 m/s | +53.5% |
+| 10m | 130 | **1.61 m/s** | 3.80 m/s | +57.7% |
+
+Fine-tuned checkpoint: `outputs/runs/residual_model/models/best_model_finetuned.pt`
+
+> **Note on sample size:** the 2m held-out set is small (46 windows, 5 instances); the 5m result (89 windows) is more statistically stable. Both fine-tuning and evaluation use the nuScenes val split since BEVFormer was only run on val.

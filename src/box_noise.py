@@ -94,7 +94,7 @@ _DEFAULT_YAW_PI_FLIP_PROB   = 0.025
 
 def add_camera_detector_noise(
     box_params: np.ndarray,
-    rng: np.random.Generator | None = None,
+    rng: "np.random.Generator | None" = None,
     noise_scale: float = 1.0,
     depth_outlier_prob: float = _DEFAULT_DEPTH_OUTLIER_PROB,
     yaw_pi_flip_prob: float = _DEFAULT_YAW_PI_FLIP_PROB,

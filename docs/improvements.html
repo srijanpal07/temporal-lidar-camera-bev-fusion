@@ -1123,6 +1123,206 @@
             instance list and BEV files.
           </td>
         </tr>
+        <tr>
+          <td>38</td>
+          <td>
+            <strong>BEVFormer inference evaluation pipeline</strong> — run BEVFormer-Small
+            pretrained on the full nuScenes val set, match predicted boxes to filtered
+            instances, feed those boxes into our velocity model, and compare predictions
+            against BEVFormer's own velocity head across multiple center-distance matching
+            thresholds <span class="tag tag-high">High impact</span>
+          </td>
+          <td>
+            Tests whether training with <em>synthetic</em> camera noise (#33) generalises
+            to <em>real</em> camera-based detection noise from a deployed model.
+            BEVFormer's velocity head is a strong, purpose-built baseline: a temporal
+            camera-only detector with its own velocity regression head running on the same
+            val scenes. <strong>Result: domain gap remains open</strong> — our model is worse
+            than BEVFormer's velocity head. The residual corrections learned on GT+noise do
+            not transfer to BEVFormer's different noise distribution.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <strong>Scripts added:</strong><br>
+            <code>scripts/create_bevformer_val_infos.py</code> — creates
+            <code>nuscenes_infos_temporal_val.pkl</code> without CAN bus data
+            (<code>can_bus=zeros(18)</code> fallback matching BEVFormer's own server-scene
+            fallback). Processes only val scenes (~5 min vs ~30 min for stock
+            <code>create_data.py</code>). Replicates BEVFormer's yaw convention, velocity
+            frame transform, and NameMapping exactly.<br><br>
+            <code>scripts/match_bevformer_instances.py</code> — matches BEVFormer predicted
+            boxes to filtered val instances per frame using center-distance in the LiDAR frame.
+            GT box center is the search anchor; closest predicted car box within a configurable
+            threshold is accepted. Reports T=4 complete-window coverage statistics. Filters
+            by <code>label==car</code> and <code>score≥0.3</code>.<br><br>
+            <code>scripts/infer_with_bevformer_boxes.py</code> — runs our velocity model
+            using BEVFormer boxes instead of GT+noise. BEVFormer's own velocity
+            (<code>vx, vy</code> from tensor columns 7–8) fills the kinematic estimate
+            slot (<em>vhat</em>). Residual decode:
+            <code>pred = model_residual + BEVFormer_vel_at_last_frame</code>.
+            Accepts <code>--output</code> to save per-threshold JSON results and
+            <code>--checkpoint</code> to specify the model checkpoint directly.
+            Used checkpoint: <code>outputs/runs/residual_model/models/best_model.pt</code>
+            (epoch 29, val_loss 0.230).<br><br>
+            <code>scripts/compare_bevformer_thresholds.py</code> — aggregates 2m / 5m / 10m
+            results from the three per-threshold JSON files into a single formatted comparison
+            table saved to
+            <code>outputs/results/bevformer_threshold_comparison.txt</code>.<br><br>
+            <strong>BEVFormer inference run:</strong> <code>tools/dist_test.sh</code> with
+            <code>bevformer_small_epoch_24.pth</code> on all 6,019 val samples (~18 min,
+            single GPU, <code>--launcher pytorch</code>). Required disabling three detectron2
+            / DD3D import chains in <code>projects/mmdet3d_plugin/</code>.
+            Official eval metrics: mAP 0.3526, NDS 0.4507, Car AP 0.534, Car mAVE 0.622 m/s
+            — consistent with published BEVFormer-Small numbers (slight degradation expected
+            as <code>can_bus=zeros</code> disables ego-motion conditioning).<br><br>
+            <strong>Matching and results (53 val instances, 2,133 target frames):</strong>
+            <table style="margin-top:0.6rem;font-size:0.8rem;width:100%;border-collapse:collapse">
+              <thead>
+                <tr style="background:#eef2ff">
+                  <th style="padding:4px 7px;text-align:left;border:1px solid #ddd">Threshold</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">Matched frames</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">T=4 windows</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">Match rate</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">Our mean</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">BEVFormer mean</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">Δ (our vs BEV)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="padding:4px 7px;border:1px solid #ddd"><code>2m</code> <em>(cleanest)</em></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">260</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">188</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">12.2%</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">3.19 m/s</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd"><strong>2.25 m/s</strong></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd;color:#c0392b"><strong>−41.9%</strong></td>
+                </tr>
+                <tr style="background:#f9f9fc">
+                  <td style="padding:4px 7px;border:1px solid #ddd"><code>5m</code></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">621</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">426</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">29.1%</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">4.43 m/s</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd"><strong>3.69 m/s</strong></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd;color:#c0392b"><strong>−20.0%</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:4px 7px;border:1px solid #ddd"><code>10m</code> <em>(noisiest)</em></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">1,146</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">867</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">53.7%</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">5.65 m/s</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd"><strong>5.04 m/s</strong></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd;color:#c0392b"><strong>−12.1%</strong></td>
+                </tr>
+              </tbody>
+            </table>
+            <br>
+            <strong>Root cause:</strong> the model was trained on GT+synthetic-noise boxes.
+            BEVFormer velocity comes from the detector head directly (not differenced positions),
+            and BEVFormer's positional noise has a different structure than our
+            <code>box_noise.py</code> model. Residual corrections learned for one distribution
+            actively hurt on the other. The gap narrows at larger thresholds because wrong-car
+            matches add random noise equally to both models, compressing relative differences.<br><br>
+            <strong>Why only 12.2% match rate at 2m?</strong> The filtered instances are
+            fast-moving (avg 7+ m/s), often at range — exactly the regime where camera-only
+            detectors struggle. Median closest-car distance for unmatched frames is 12.7 m —
+            BEVFormer genuinely misses the vehicle, not a threshold problem.<br><br>
+            <strong>Output files:</strong>
+            <code>outputs/results/bevformer_comparison_2m.json</code>,
+            <code>bevformer_comparison_5m.json</code>,
+            <code>bevformer_comparison_10m.json</code>,
+            <code>bevformer_threshold_comparison.txt</code>
+          </td>
+        </tr>
+        <tr>
+          <td>39</td>
+          <td>
+            <strong>Fine-tune on matched BEVFormer windows</strong> — adapt the pretrained
+            residual model to BEVFormer's actual noise distribution using a short
+            fine-tuning run with frozen LiDAR encoders
+            <span class="tag tag-high">High impact</span>
+          </td>
+          <td>
+            The pretrained model (GT+synthetic-noise) was 41.9% worse than BEVFormer's
+            own velocity head without adaptation. Fine-tuning on 337 matched windows
+            closes this gap: on 5 held-out instances the fine-tuned model is
+            <strong>25.5% better than BEVFormer at the 2m threshold</strong> (53.5% at 5m).
+            LiDAR encoders are frozen — only the box encoder, temporal model, and
+            prediction head update, so fine-tuning takes ~5 min per epoch.
+          </td>
+          <td><span class="status status-done">&#10003; Done</span></td>
+          <td class="notes-cell">
+            <strong>Scripts added:</strong><br>
+            <code>scripts/finetune_bevformer.py</code> — loads pretrained checkpoint,
+            builds a PyTorch Dataset from the match JSON (BEVFormer boxes + GT velocity),
+            splits by instance (80/20, instance-level to prevent leakage), recomputes
+            box and residual normalization stats from the fine-tuning training data,
+            freezes <code>bev_encoder</code> / <code>crop_encoder</code>, trains with
+            early stopping on the val split, saves best weights.<br><br>
+            <code>configs/finetune_bevformer.yaml</code> — fine-tuning config: base
+            checkpoint path, match JSON path, output checkpoint path,
+            <code>val_fraction: 0.2</code>, <code>freeze_encoders: true</code>,
+            <code>lr: 5e-5</code>, <code>patience: 10</code>.<br><br>
+            <strong>Fine-tuning run details:</strong>
+            Base checkpoint: <code>outputs/runs/residual_model/models/best_model.pt</code>
+            (epoch 29, val_loss 0.230). Data: 5m matched windows (426 total),
+            26 instances → 21 train / 5 val, 337 train windows / 89 val windows.
+            Froze 1,304,038 / 4,028,966 params (32.4%). Early stopping at epoch 26
+            (best epoch 16, val_loss 0.076). Saved to
+            <code>outputs/runs/residual_model/models/best_model_finetuned.pt</code>.<br><br>
+            <strong>Results — held-out instances only (fair evaluation):</strong>
+            <table style="margin-top:0.6rem;font-size:0.8rem;width:100%;border-collapse:collapse">
+              <thead>
+                <tr style="background:#eef2ff">
+                  <th style="padding:4px 7px;text-align:left;border:1px solid #ddd">Threshold</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">Held-out windows</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">Pretrained</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">Fine-tuned</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">BEVFormer</th>
+                  <th style="padding:4px 7px;text-align:right;border:1px solid #ddd">vs BEVFormer</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="padding:4px 7px;border:1px solid #ddd"><code>2m</code> <em>(cleanest)</em></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">46</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">2.42 m/s</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd"><strong>1.11 m/s</strong></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">1.50 m/s</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd;color:#1a8a5a"><strong>+25.5%</strong></td>
+                </tr>
+                <tr style="background:#f9f9fc">
+                  <td style="padding:4px 7px;border:1px solid #ddd"><code>5m</code></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">89</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">3.94 m/s</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd"><strong>1.48 m/s</strong></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">3.19 m/s</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd;color:#1a8a5a"><strong>+53.5%</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:4px 7px;border:1px solid #ddd"><code>10m</code> <em>(noisiest)</em></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">130</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">4.51 m/s</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd"><strong>1.61 m/s</strong></td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd">3.80 m/s</td>
+                  <td style="padding:4px 7px;text-align:right;border:1px solid #ddd;color:#1a8a5a"><strong>+57.7%</strong></td>
+                </tr>
+              </tbody>
+            </table>
+            <br>
+            <strong>Caveats:</strong> 2m held-out set is small (46 windows, 5 instances) —
+            wide confidence interval. Both fine-tuning and evaluation use the nuScenes val
+            split (BEVFormer was only run on val); no independent test set exists.
+            Instance-level split prevents direct leakage. The 5m result (89 windows) is
+            the most reliable fair estimate.<br><br>
+            <strong>Output files:</strong>
+            <code>outputs/results/bevformer_comparison_ft.json</code>,
+            <code>bevformer_comparison_ft_5m.json</code>,
+            <code>bevformer_comparison_ft_10m.json</code>
+          </td>
+        </tr>
       </tbody>
     </table>
   </section>

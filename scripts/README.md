@@ -4,15 +4,22 @@ All scripts are run from the **project root**, not from inside `scripts/`.
 
 ```
 scripts/
-├── prepare_dataset.py         # Merge extracted blob directories into devkit-compatible layout
-├── check_dataset.py           # Verify raw nuScenes dataset
-├── filter_dataset.py          # Find qualifying vehicle instances; write filtered CSV
-├── visualize.py               # Rerun 3D visualizer
-├── save_bev.py                # Generate BEV training data (single instance or batch)
-├── check_bev.py               # Verify save_bev.py output
-├── convert_bevs_float16.py    # Convert full_bevs/ .npy files float32 → float16 to halve disk I/O
-├── train.py                   # Train the velocity prediction model
-└── infer.py                   # Run inference and save predictions
+├── prepare_dataset.py             # Merge extracted blob directories into devkit-compatible layout
+├── check_dataset.py               # Verify raw nuScenes dataset
+├── filter_dataset.py              # Find qualifying vehicle instances; write filtered CSV
+├── visualize.py                   # Rerun 3D visualizer
+├── save_bev.py                    # Generate BEV training data (single instance or batch)
+├── check_bev.py                   # Verify save_bev.py output
+├── convert_bevs_float16.py        # Convert full_bevs/ .npy files float32 → float16 to halve disk I/O
+├── train.py                       # Train the velocity prediction model
+├── infer.py                       # Run inference and save predictions
+│
+│   BEVFormer evaluation pipeline:
+├── create_bevformer_val_infos.py  # Build nuscenes_infos_temporal_val.pkl (no CAN bus required)
+├── match_bevformer_instances.py   # Match BEVFormer boxes to filtered instances by center-distance
+├── infer_with_bevformer_boxes.py  # Run model on BEVFormer boxes; compare vs BEVFormer velocity head
+├── compare_bevformer_thresholds.py# Aggregate 2m/5m/10m comparison results into one report
+└── finetune_bevformer.py          # Fine-tune pretrained model on matched BEVFormer windows
 ```
 
 ---
@@ -27,6 +34,36 @@ scripts/
 5. check_bev.py        → verify saved data is correct
 6. train.py            → train the model
 7. infer.py            → run inference on val set
+```
+
+### BEVFormer evaluation + fine-tuning workflow
+
+See `setup_bevformer.sh` for one-shot environment setup (creates the `bevformer` conda env, installs all packages, downloads checkpoints).
+
+**Step 1 — build val infos**
+```bash
+conda run -n bevformer python3 scripts/create_bevformer_val_infos.py
+```
+
+**Step 2 — BEVFormer-Small inference (~18 min, 1 GPU)**
+```bash
+cd bevformer
+conda run -n bevformer bash tools/dist_test.sh \
+    projects/configs/bevformer/bevformer_small.py \
+    ckpts/bevformer_small_epoch_24.pth \
+    1 \
+    --out ../detr3d/work_dirs/bevformer_val_results.pkl \
+    --eval bbox
+cd ..
+```
+
+**Steps 3–7 — matching, evaluation, fine-tuning**
+```
+3. match_bevformer_instances.py    → match BEVFormer boxes to filtered instances
+4. infer_with_bevformer_boxes.py   → evaluate pretrained model on BEVFormer boxes
+5. compare_bevformer_thresholds.py → aggregate 2m/5m/10m results
+6. finetune_bevformer.py           → fine-tune on matched windows; save best_model_finetuned.pt
+7. infer_with_bevformer_boxes.py   → re-evaluate with fine-tuned model (use --checkpoint flag)
 ```
 
 ---
@@ -340,3 +377,115 @@ python scripts/visualize.py --instance-only a3f2c1 --scene scene-0061
 | `--scene` | scene index 7 | Scene name, e.g. `scene-0061` |
 | `--instance` | — | Token or suffix — annotate one vehicle |
 | `--instance-only` | — | Token or suffix — isolate one vehicle (overrides `--mode`) |
+
+---
+
+## `create_bevformer_val_infos.py` — Build BEVFormer val infos
+
+Creates `nuscenes_infos_temporal_val.pkl` for running BEVFormer on the nuScenes val split without requiring CAN bus data (`can_bus=zeros(18)` fallback). Processes only val scenes (~5 min vs ~30 min for the stock `create_data.py`). Replicates BEVFormer's yaw convention, velocity frame transform, and `NameMapping` exactly.
+
+```bash
+conda run -n bevformer python3 scripts/create_bevformer_val_infos.py
+```
+
+Output: `bevformer/data/nuscenes/nuscenes_infos_temporal_val.pkl`
+
+---
+
+## `match_bevformer_instances.py` — Match BEVFormer boxes to instances
+
+For each filtered val instance and each frame, finds the closest BEVFormer predicted car box (score ≥ 0.3) within a configurable center-distance threshold. Reports T=4 complete-window coverage.
+
+```bash
+conda run -n bevformer python3 scripts/match_bevformer_instances.py \
+    --filtered-csv datasets/filtered_full.csv \
+    --bevformer-results detr3d/work_dirs/bevformer_val_results.pkl \
+    --infos bevformer/data/nuscenes/nuscenes_infos_temporal_val.pkl \
+    --dataroot /mnt/datasets/nuscenes \
+    --max-center-distance 2.0 \
+    --output outputs/results/bevformer_instance_boxes.json
+```
+
+| Argument | Default | Description |
+|---|---|---|
+| `--filtered-csv` | — | CSV of qualifying instances from `filter_dataset.py` |
+| `--bevformer-results` | — | `.pkl` of BEVFormer inference results |
+| `--infos` | — | `nuscenes_infos_temporal_val.pkl` |
+| `--dataroot` | — | nuScenes raw data root |
+| `--max-center-distance` | `2.0` | Match threshold in metres |
+| `--output` | `outputs/results/bevformer_instance_boxes.json` | Output JSON path |
+
+Typical match rates: **12.2% at 2m**, 29.1% at 5m, 53.7% at 10m. The low 2m rate reflects genuine BEVFormer miss-detections on fast-moving vehicles (median closest-car distance for unmatched frames: 12.7 m).
+
+---
+
+## `infer_with_bevformer_boxes.py` — Evaluate model on BEVFormer boxes
+
+Runs the velocity model using BEVFormer predicted boxes as input instead of GT+noise. BEVFormer's own velocity estimate fills the `vhat` slot for residual decoding. Compares our prediction against BEVFormer's velocity head and GT.
+
+```bash
+# Pretrained model
+conda run -n bevformer python3 scripts/infer_with_bevformer_boxes.py \
+    --bevformer-boxes outputs/results/bevformer_instance_boxes.json \
+    --checkpoint outputs/runs/residual_model/models/best_model.pt \
+    --output outputs/results/bevformer_comparison_2m.json
+
+# Fine-tuned model
+conda run -n bevformer python3 scripts/infer_with_bevformer_boxes.py \
+    --bevformer-boxes outputs/results/bevformer_instance_boxes.json \
+    --checkpoint outputs/runs/residual_model/models/best_model_finetuned.pt \
+    --output outputs/results/bevformer_comparison_ft.json
+```
+
+| Argument | Default | Description |
+|---|---|---|
+| `--bevformer-boxes` | `outputs/results/bevformer_instance_boxes.json` | Match JSON from `match_bevformer_instances.py` |
+| `--checkpoint` | `ckpt_dir/best_model.pt` from config | Override checkpoint path |
+| `--output` | `outputs/results/bevformer_comparison.json` | Output JSON path |
+| `--config` | `configs/train.yaml` | Config for data paths |
+| `--no-val-filter` | off | Evaluate all scenes (not just official val) |
+
+---
+
+## `compare_bevformer_thresholds.py` — Aggregate threshold comparison
+
+Reads the three per-threshold inference JSONs (2m, 5m, 10m) and prints/saves a formatted comparison table covering match rates, velocity error statistics, percentile breakdowns, and distance-bucket analysis.
+
+```bash
+python scripts/compare_bevformer_thresholds.py
+```
+
+Output: `outputs/results/bevformer_threshold_comparison.txt`
+
+---
+
+## `finetune_bevformer.py` — Fine-tune on BEVFormer windows
+
+Adapts the pretrained model to BEVFormer's noise distribution. Freezes `bev_encoder` and `crop_encoder` (LiDAR — unchanged from training); fine-tunes the box encoder, temporal model, and prediction head. Recomputes box and residual normalization stats from the fine-tuning training data. Splits matched instances 80/20 at the instance level (not window level) to prevent leakage. Stops early when val loss plateaus.
+
+```bash
+conda run -n bevformer python3 scripts/finetune_bevformer.py \
+    --config configs/finetune_bevformer.yaml
+```
+
+Key config options (`configs/finetune_bevformer.yaml`):
+
+| Key | Default | Description |
+|---|---|---|
+| `finetune.checkpoint` | — | Pretrained checkpoint to start from |
+| `finetune.bevformer_boxes` | — | Match JSON (use 5m for best coverage) |
+| `finetune.output_ckpt` | — | Where to save the fine-tuned model |
+| `finetune.val_fraction` | `0.2` | Fraction of instances held out for validation |
+| `finetune.freeze_encoders` | `true` | Freeze `bev_encoder` and `crop_encoder` |
+| `training.lr` | `5e-5` | Learning rate (lower than original to preserve pretrained weights) |
+| `training.patience` | `10` | Early stopping patience (epochs without val improvement) |
+
+**Results on held-out instances (5m match JSON, 21/5 instance train/val split):**
+
+| Threshold | Held-out windows | Fine-tuned | BEVFormer | Improvement |
+|---|---|---|---|---|
+| 2m | 46 | 1.11 m/s | 1.50 m/s | **+25.5%** |
+| 5m | 89 | 1.48 m/s | 3.19 m/s | +53.5% |
+| 10m | 130 | 1.61 m/s | 3.80 m/s | +57.7% |
+
+Fine-tuned checkpoint saved to `outputs/runs/residual_model/models/best_model_finetuned.pt`.
